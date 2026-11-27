@@ -87,41 +87,24 @@ local function CanonicalItemKey(str)
     return s:gsub("%s+", "")
 end
 
-local BLOCKED_WORDS = {
-    "frame", "frames", "item", "items",
-    "padding", "layout", "grid", "stroke", "corner", "scale",
-    "template", "sample", "clone", "stock", "buy", "robux",
-    "price", "cost", "timer", "restock", "sheckle", "sheckles",
-    "close", "title", "header", "free reward", "free", "reward", "claim",
-    "container", "holder", "divider", "spacer", "banner",
-    "warning", "warn", "alert", "caution", "notice", "info", "hint",
-    "limited", "exclusive", "event", "sold out", "out of stock", "locked",
-    -- Rarity labels
-    "common", "uncommon", "rare", "epic", "legendary", "mythical",
-    "mythic", "divine", "prismatic", "transcendent", "celestial",
-    "secret", "rarity", "tier"
-}
-
 local function IsBlockedShopLabel(clean, isAnubisScan)
     local lower = clean:lower()
     if clean == "" or #clean < 2 then
         return true
     end
-
-    for _, word in ipairs(BLOCKED_WORDS) do
-        if lower == word or lower:find(word, 1, true) then
-            if word == "coin" and isAnubisScan then
-                -- Izinkan kata terkait Anubis Coin pada scan Anubis
-            else
-                return true
-            end
-        end
-    end
-
-    if not isAnubisScan and lower:find("coin", 1, true) then
-        return true
-    end
-    if lower:find("shop", 1, true) and #clean <= 16 then
+    if lower == "frame" or lower == "frames" or lower == "item" or lower == "items"
+        or lower:find("padding") or lower:find("layout") or lower:find("grid")
+        or lower:find("stroke") or lower:find("corner") or lower:find("scale")
+        or lower:find("template") or lower:find("sample") or lower:find("clone")
+        or lower:find("stock") or lower:find("buy") or lower:find("robux")
+        or lower:find("price") or lower:find("cost") or lower:find("timer")
+        or lower:find("restock") or lower:find("sheckle")
+        or lower:find("close") or lower:find("title") or lower:find("header")
+        or lower:find("free reward") or lower:find("reward") or lower:find("claim")
+        or lower:find("frame") or lower:find("container") or lower:find("holder")
+        or lower:find("divider") or lower:find("spacer") or lower:find("banner")
+        or (not isAnubisScan and lower:find("coin"))
+        or (lower:find("shop") and #clean <= 16) then
         return true
     end
     if clean:match("^[%$%d%,%.%s]+$") or clean:match("^x%d+$") then
@@ -1259,7 +1242,7 @@ CreateToggle(SecShadyScarecrown, "Give A Seed On/Off", function(state) getgenv()
 local SecAutoAcorn = CreateAccordionSection(TabEvent, "AUTO ACORN")
 CreateToggle(SecAutoAcorn, "Auto Shovel Acorn On/Off", function(state) getgenv().ZedHubConfig.AutoShovel = state end)
 
--- === 3 SHOP MENGANDALKAN HASIL SCAN (SEED LIST KOSONG AWAL, TANPA RARITY & WARNING) ===
+-- === 3 SHOP MENGANDALKAN HASIL SCAN (TANPA LIST MANUAL & TANPA FRAME / FREE REWARD) ===
 local SecShopEgg = CreateAccordionSection(TabShop, "SHOP EGG")
 local _, RefreshEggScan = CreateSelectedDropdown(SecShopEgg, "Shop Egg List", {}, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items
@@ -1541,4 +1524,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Seed Empty Scan + No Rarity/Warning Loaded Successfully!")
+print("ZedHub Scan-Only 3 Shops & Clean Filter Loaded Successfully!")
