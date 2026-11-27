@@ -77,21 +77,41 @@ local function ScanShopItems(uiFrameName, fallbackItems)
     local result = {}
     local seen = {}
 
+    local function normalizeKey(str)
+        return str:lower():gsub("[%s%p]+", "")
+    end
+
+    local function isInvalidName(clean)
+        local lower = clean:lower()
+        if clean == "" or #clean < 2 then
+            return true
+        end
+        if lower:find("padding") or lower:find("layout") or lower:find("grid")
+            or lower:find("stroke") or lower:find("corner") or lower:find("scale")
+            or lower:find("template") or lower:find("sample") or lower:find("clone")
+            or lower:find("stock") or lower:find("buy") or lower:find("robux")
+            or lower:find("price") or lower:find("cost") or lower:find("timer")
+            or lower:find("restock") or lower:find("coin") or lower:find("sheckle") then
+            return true
+        end
+        if clean:match("^[%$%d%,%.%s]+$") or clean:match("^x%d+$") then
+            return true
+        end
+        return false
+    end
+
     local function addItem(name)
         if type(name) ~= "string" then return end
         local clean = StipFlavourText(name) or name
-        local lower = clean:lower()
+        clean = clean:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
 
-        if clean == ""
-            or lower:find("uilist") or lower:find("uipadding") or lower:find("uigrid")
-            or lower:find("stock") or lower:find("buy") or lower:find("robux")
-            or clean:match("^[%$%d%,%.%s]+$")
-            or clean:match("^x%d+$") then
+        if isInvalidName(clean) then
             return
         end
 
-        if not seen[lower] then
-            seen[lower] = true
+        local key = normalizeKey(clean)
+        if not seen[key] then
+            seen[key] = true
             table.insert(result, clean)
         end
     end
@@ -104,8 +124,32 @@ local function ScanShopItems(uiFrameName, fallbackItems)
 
         if scrollFrame then
             for _, child in ipairs(scrollFrame:GetChildren()) do
-                if child:IsA("GuiObject") and child.Name ~= "Template" and child.Name ~= "Sample" then
-                    addItem(child.Name)
+                if not child:IsA("UIComponent") and child:IsA("GuiObject") then
+                    local foundFromChild = false
+
+                    for _, desc in ipairs(child:GetDescendants()) do
+                        if desc:IsA("TextLabel") and desc.Text ~= "" then
+                            local dName = desc.Name:lower()
+                            if dName:find("name") or dName:find("title") or dName:find("item") or dName:find("seed") or dName:find("gear") or dName:find("egg") then
+                                addItem(desc.Text)
+                                foundFromChild = true
+                            end
+                        end
+                    end
+
+                    if not foundFromChild then
+                        addItem(child.Name)
+                    end
+
+                    local childLower = child.Name:lower()
+                    if childLower:find("frame") or childLower:find("slot") or childLower:find("button") or childLower:find("holder") then
+                        for _, desc in ipairs(child:GetDescendants()) do
+                            if desc:IsA("TextLabel") and desc.Text ~= "" then
+                                addItem(desc.Text)
+                                break
+                            end
+                        end
+                    end
                 end
             end
         end
