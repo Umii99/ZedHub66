@@ -79,6 +79,14 @@ local function StipFlavourText(arg)
     return nil
 end
 
+local function CanonicalItemKey(str)
+    local s = tostring(str or ""):lower()
+    s = s:gsub("%b[]", "")
+    s = s:gsub("[^%w%s]", " ")
+    s = s:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
+    return s:gsub("%s+", "")
+end
+
 local function ScanShopItems(uiFrameName, fallbackItems)
     local result = {}
     local seen = {}
@@ -86,10 +94,6 @@ local function ScanShopItems(uiFrameName, fallbackItems)
     local targetLower = targetStr:lower()
     local targetCompact = targetLower:gsub("[%s_%-]+", "")
     local isAnubisScan = targetLower:find("anubis", 1, true) ~= nil
-
-    local function normalizeKey(str)
-        return str:lower():gsub("[%s%p]+", "")
-    end
 
     local function isInvalidName(clean)
         local lower = clean:lower()
@@ -122,8 +126,8 @@ local function ScanShopItems(uiFrameName, fallbackItems)
             return
         end
 
-        local key = normalizeKey(clean)
-        if not seen[key] then
+        local key = CanonicalItemKey(clean)
+        if key ~= "" and not seen[key] then
             seen[key] = true
             table.insert(result, clean)
         end
@@ -210,8 +214,8 @@ local function GetAllShopItemsForBuyAll(guiName, scrollFrame, fallbackList)
             return
         end
 
-        local key = lower:gsub("[%s%p]+", "")
-        if not seen[key] then
+        local key = CanonicalItemKey(clean)
+        if key ~= "" and not seen[key] then
             seen[key] = true
             table.insert(collected, clean)
         end
@@ -287,7 +291,6 @@ local scannedVariants = {"Normal", "Silver", "Gold", "Rainbow"}
 local function RefreshPreventScan()
     table.clear(scannedFruits)
 
-    -- 1. Scan dari ReplicatedStorage (Database Game)
     pcall(function()
         for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
             if obj:IsA("ModuleScript") and (obj.Name:find("Crop") or obj.Name:find("Fruit")) then
@@ -305,7 +308,6 @@ local function RefreshPreventScan()
         end
     end)
 
-    -- 2. Scan Dinamis dari Backpack Pemain secara Real-time
     pcall(function()
         local backpack = LocalPlayer:FindFirstChild("Backpack")
         if backpack then
@@ -320,7 +322,6 @@ local function RefreshPreventScan()
         end
     end)
 
-    -- Fallback jika hasil scan kosong
     if #scannedFruits == 0 then
         scannedFruits = {
             "Golden Peach", "Meyer Lemon", "Carnival Pumpkin", "Kniphofia", "Turnip", 
@@ -349,14 +350,12 @@ local function ShouldPreventItem(tool)
     local preventMutations = enabled["Prevent Sell Mutation"] or {}
     local preventVariants = enabled["Prevent Sell Variant"] or {}
 
-    -- 1. Cek Nama Buah
     for _, fName in ipairs(preventFruits) do
         if cleanName:lower() == fName:lower() or rawName:lower():find(fName:lower()) then
             return true
         end
     end
 
-    -- 2. Cek Mutasi (Atribut atau Tag String)
     local mut = tool:GetAttribute("Mutation") or tool:GetAttribute("m")
     if mut and table.find(preventMutations, tostring(mut)) then
         return true
@@ -367,7 +366,6 @@ local function ShouldPreventItem(tool)
         end
     end
 
-    -- 3. Cek Varian
     local var = tool:GetAttribute("Variant") or tool:GetAttribute("v")
     if var and table.find(preventVariants, tostring(var)) then
         return true
@@ -414,7 +412,6 @@ local tbl6 = {
         for _, child in ipairs(backpack:GetChildren()) do
             if child:IsA("Tool") then
                 local name = child.Name:lower()
-                -- FILTER KEAMANAN: Jangan sentuh Pet, Egg, Seed, atau Gear
                 local isSafeItem = not (name:find("trowel") or name:find("shovel") or name:find("can") or 
                                        name:find("sprinkler") or name:find("wand") or name:find("egg") or 
                                        name:find("seed") or name:find("pet") or name:find("basket") or name:find("jar"))
@@ -429,7 +426,6 @@ local tbl6 = {
             end
         end
 
-        -- Jika ada item yang valid untuk dijual, langsung panggil fungsi Sell tanpa memindahkannya ke tangan
         if itemsToSellCount > 0 then
             tbl6.Sell()
         end
@@ -860,6 +856,7 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
 
     local selectedSingle = nil
     local itemRows = {}
+    local currentItems = {}
 
     local function updateSummary()
         summaryLabel.Text = selectedSingle and ("[" .. selectedSingle .. "]") or "[None]"
@@ -880,6 +877,7 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
     end
 
     local function rebuildList(sourceList)
+        currentItems = sourceList or {}
         for _, child in ipairs(listContainer:GetChildren()) do
             if child:IsA("TextButton") then
                 child:Destroy()
@@ -887,7 +885,7 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
         end
         table.clear(itemRows)
 
-        for _, itemName in ipairs(sourceList) do
+        for _, itemName in ipairs(currentItems) do
             local isSelected = (selectedSingle == itemName)
 
             local itemRow = Instance.new("TextButton", listContainer)
@@ -926,14 +924,20 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
         applyFilter()
     end
 
-    rebuildList(itemsTable)
+    local function refreshScan()
+        local scanned = shopGuiName and ScanShopItems(shopGuiName, itemsTable) or itemsTable
+        rebuildList(scanned)
+        return scanned
+    end
+
+    refreshScan()
     searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
 
     local isListOpen = false
     dropBtn.MouseButton1Click:Connect(function()
         isListOpen = not isListOpen
         if isListOpen and shopGuiName then
-            rebuildList(ScanShopItems(shopGuiName, itemsTable))
+            refreshScan()
         end
         popupOverlay.Visible = isListOpen
         dropArrow.Text = isListOpen and "▲" or "▼"
@@ -952,7 +956,7 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
         end
     end)
 
-    return dropFrame
+    return dropFrame, refreshScan
 end
 
 local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsChanged, shopGuiName)
@@ -1138,15 +1142,20 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
         applyFilter()
     end
 
-    rebuildList(itemsTable)
+    local function refreshScan()
+        local scanned = shopGuiName and ScanShopItems(shopGuiName, itemsTable) or itemsTable
+        rebuildList(scanned)
+        return scanned
+    end
 
+    refreshScan()
     searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
 
     local isListOpen = false
     dropBtn.MouseButton1Click:Connect(function()
         isListOpen = not isListOpen
         if isListOpen and shopGuiName then
-            rebuildList(ScanShopItems(shopGuiName, itemsTable))
+            refreshScan()
         end
         popupOverlay.Visible = isListOpen
         dropArrow.Text = isListOpen and "▲" or "▼"
@@ -1165,7 +1174,7 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
         end
     end)
 
-    return dropFrame
+    return dropFrame, refreshScan
 end
 
 local function CreateActionToggle(parentSec, text, callback)
@@ -1218,7 +1227,7 @@ CreateToggle(SecFallHarvest, "Required Collection Plant", function(state) getgen
 CreateToggle(SecFallHarvest, "Required Submit Plant", function(state) getgenv().ZedHubConfig.AutoSubmit = state end)
 
 local SecAnubisCoin = CreateAccordionSection(TabEvent, "AnubisCoin")
-CreateSingleDropdown(SecAnubisCoin, "AnubisCoin", {
+local _, RefreshAnubisScan = CreateSingleDropdown(SecAnubisCoin, "AnubisCoin", {
     "Anubis Egg", "Anubis Crate", "Anubis Seed", "Anubis Gear"
 }, function(selectedItem)
     getgenv().ZedHubConfig.AnubisCoinBuy.SelectedItem = selectedItem
@@ -1237,21 +1246,36 @@ CreateToggle(SecShadyScarecrown, "Give A Seed On/Off", function(state) getgenv()
 local SecAutoAcorn = CreateAccordionSection(TabEvent, "AUTO ACORN")
 CreateToggle(SecAutoAcorn, "Auto Shovel Acorn On/Off", function(state) getgenv().ZedHubConfig.AutoShovel = state end)
 
+-- === 3 SHOP MENGANDALKAN HASIL SCAN (TANPA LIST MANUAL) ===
 local SecShopEgg = CreateAccordionSection(TabShop, "SHOP EGG")
-CreateSelectedDropdown(SecShopEgg, "Shop Egg List", {"Common Egg", "Uncommon Egg", "Rare Egg", "Mythichal Egg", "Bugg Egg", "Junggle Egg"}, function(items) getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items end, "PetShop_UI")
+local _, RefreshEggScan = CreateSelectedDropdown(SecShopEgg, "Shop Egg List", {}, function(items)
+    getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items
+end, "PetShop_UI")
 CreateActionToggle(SecShopEgg, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainEgg.Active = state end)
 CreateActionToggle(SecShopEgg, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainEgg.BuyAll = state end)
 
 local SecShopSeed = CreateAccordionSection(TabShop, "SHOP SEED")
-CreateSelectedDropdown(SecShopSeed, "Shop Seed List", {"Carrot", "Strawberry", "Blueberry", "Tomato", "Buttercup", "Daffodil", "Corn", "Tulip", "Bamboo", "Watermelon", "Pumpkin", "Coconut", "Manggo", "Pineapple", "Apple", "Grape", "Dragon Fruit", "Cactus", "Papper", "Mushroom", "Cacao Bean", "Beanstalk", "Ember Lily", "Suggar Apple", "Burning Bud", "Giant Pinecone", "Elder Strawberry", "Romanesco", "Crimson Thorn", "Zebra", "Zinkle", "Octobloom", "Alien Apple", "Aurum Spire"}, function(items) getgenv().ZedHubConfig.MainShopBuy.MainSeed.Items = items end, "Seed_Shop")
+local _, RefreshSeedScan = CreateSelectedDropdown(SecShopSeed, "Shop Seed List", {}, function(items)
+    getgenv().ZedHubConfig.MainShopBuy.MainSeed.Items = items
+end, "Seed_Shop")
 CreateActionToggle(SecShopSeed, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainSeed.Active = state end)
 CreateActionToggle(SecShopSeed, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainSeed.BuyAll = state end)
 
 local SecShopGear = CreateAccordionSection(TabShop, "SHOP GEAR")
-CreateSelectedDropdown(SecShopGear, "Shop Gear List", {"Trowel", "Watering Can", "Advanced Sprinkler", "Grandmaster", "Godly Sprinkler", "Master Sprinkler", "Basic Sprinkler", "Harvest Tools", "Favorite Tools", "Recall Wrench", "Cleaning Spray", "Cleansing Shard", "Level Up Lollipop"}, function(items) getgenv().ZedHubConfig.MainShopBuy.MainGear.Items = items end, "Gear_Shop")
+local _, RefreshGearScan = CreateSelectedDropdown(SecShopGear, "Shop Gear List", {}, function(items)
+    getgenv().ZedHubConfig.MainShopBuy.MainGear.Items = items
+end, "Gear_Shop")
 CreateActionToggle(SecShopGear, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainGear.Active = state end)
 CreateActionToggle(SecShopGear, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainGear.BuyAll = state end)
 
+task.defer(function()
+    pcall(function()
+        if RefreshAnubisScan then RefreshAnubisScan() end
+        if RefreshEggScan then RefreshEggScan() end
+        if RefreshSeedScan then RefreshSeedScan() end
+        if RefreshGearScan then RefreshGearScan() end
+    end)
+end)
 
 -- === TAB AUTO SELLING & PREVENT MODE (FULL INTEGRATED) ===
 local SecSell = CreateAccordionSection(TabSelling, "AUTO SELLING")
@@ -1504,4 +1528,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub AnubisCoin & Anti-Hold Auto Sell Loaded Successfully!")
+print("ZedHub Scan-Only 3 Shops & AnubisCoin Loaded Successfully!")
