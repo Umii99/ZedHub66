@@ -1173,7 +1173,7 @@ CreateSingleDropdown(SecAnubisCoinShop, "Anubis Coin Shop", {
 }, function(selectedItem)
     getgenv().ZedHubConfig.AnubisCoinShopBuy.SelectedItem = selectedItem
     enabled["Anubis Coin Shop"] = selectedItem
-end, "AnubisCoinShop")
+end)
 CreateActionToggle(SecAnubisCoinShop, "Auto Buy Anubis Coin Shop", function(state)
     getgenv().ZedHubConfig.AnubisCoinShopBuy.Active = state
 end)
