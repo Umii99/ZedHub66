@@ -1,5 +1,5 @@
 --[[
-    ZEDHUB - MIDNIGHT SLATE & NEON BLUE (SEED SHOP CLEAN SCAN + AUTO BUY / BUY ALL)
+    ZEDHUB - MIDNIGHT SLATE & NEON BLUE (3 SHOPS ANTI-DUPLIKAT & NO PADDING)
 ]]
 
 local Players = game:GetService("Players")
@@ -69,7 +69,7 @@ local enabled = {
 }
 
 -- =========================================================================
--- HELPER & SEED SHOP SCANNER (TANPA DAILY REWARD & ITEMFRAME)
+-- HELPER & SCANNER 3 SHOP (ANTI-DUPLIKAT + BLOKIR PADDING / FRAME / REWARD)
 -- =========================================================================
 local function StipFlavourText(arg)
     if arg and arg ~= "" then
@@ -86,27 +86,33 @@ local function CanonicalItemKey(str)
     return s:gsub("%s+", "")
 end
 
-local function IsBlockedSeedShopLabel(clean)
-    local lower = clean:lower()
+local function IsBlockedShopLabel(clean, isAnubisScan)
+    local lower = tostring(clean or ""):lower()
     if clean == "" or #clean < 2 then
         return true
     end
 
-    -- Blokir Daily Reward, ItemFrame, Frame, Sheckles, Warning, dan label non-item
     if lower == "frame" or lower == "frames" or lower == "itemframe" or lower == "item frame"
         or lower == "daily reward" or lower == "free reward" or lower == "reward" or lower == "rewards"
         or lower == "item" or lower == "items" or lower == "seed" or lower == "seeds"
+        or lower == "egg" or lower == "eggs" or lower == "gear" or lower == "gears"
         or lower == "common" or lower == "uncommon" or lower == "rare" or lower == "epic"
         or lower == "legendary" or lower == "mythical" or lower == "mythic" or lower == "divine"
         or lower == "prismatic" or lower == "transcendent" or lower == "secret"
+        or lower:find("padding") or lower:find("uipadding") or lower:find("uilistlayout")
+        or lower:find("uigridlayout") or lower:find("uistroke") or lower:find("uicorner")
+        or lower:find("uiscale") or lower:find("layout") or lower:find("grid")
+        or lower:find("stroke") or lower:find("corner") or lower:find("scale")
         or lower:find("itemframe") or lower:find("item frame") or lower:find("daily reward")
         or lower:find("daily") or lower:find("free reward") or lower:find("reward") or lower:find("claim")
-        or lower:find("frame") or lower:find("padding") or lower:find("layout") or lower:find("grid")
-        or lower:find("stroke") or lower:find("corner") or lower:find("scale") or lower:find("list")
-        or lower:find("template") or lower:find("sample") or lower:find("clone") or lower:find("scrolling")
-        or lower:find("stock") or lower:find("buy") or lower:find("robux") or lower:find("price")
-        or lower:find("cost") or lower:find("timer") or lower:find("restock") or lower:find("sheckle")
-        or lower:find("warning") or lower:find("warn") or lower:find("alert") or lower:find("coin")
+        or lower:find("frame") or lower:find("list") or lower:find("scrolling")
+        or lower:find("template") or lower:find("sample") or lower:find("clone")
+        or lower:find("stock") or lower:find("buy") or lower:find("robux")
+        or lower:find("price") or lower:find("cost") or lower:find("timer")
+        or lower:find("restock") or lower:find("sheckle") or lower:find("sheckles")
+        or lower:find("warning") or lower:find("warn") or lower:find("alert")
+        or lower:find("container") or lower:find("holder") or lower:find("divider")
+        or (not isAnubisScan and lower:find("coin"))
         or (lower:find("shop") and #clean <= 16) then
         return true
     end
@@ -118,101 +124,39 @@ local function IsBlockedSeedShopLabel(clean)
     return false
 end
 
-local function GetSeedShopScrollingFrame()
-    local seedGui = PlayerGui:FindFirstChild("Seed_Shop")
-    if not seedGui then
+local function GetShopScrollingFrame(guiName)
+    local targetStr = tostring(guiName or "")
+    local targetCompact = targetStr:lower():gsub("[%s_%-]+", "")
+
+    local targetGui = PlayerGui:FindFirstChild(targetStr)
+    if not targetGui then
         for _, gui in ipairs(PlayerGui:GetChildren()) do
-            if gui:IsA("ScreenGui") and gui.Name:lower():gsub("[%s_%-]+", ""):find("seedshop", 1, true) then
-                seedGui = gui
-                break
-            end
-        end
-    end
-    if not seedGui then return nil, nil end
-
-    for _, obj in ipairs(seedGui:GetDescendants()) do
-        if obj:IsA("ScrollingFrame") then
-            return seedGui, obj
-        end
-    end
-
-    return seedGui, nil
-end
-
-local function ScanSeedShopItems(fallbackItems)
-    local result = {}
-    local seen = {}
-
-    local function addSeedItem(name)
-        if type(name) ~= "string" then return end
-        local clean = StipFlavourText(name) or name
-        clean = clean:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
-
-        if IsBlockedSeedShopLabel(clean) then
-            return
-        end
-
-        local key = CanonicalItemKey(clean)
-        if key ~= "" and not seen[key] then
-            seen[key] = true
-            table.insert(result, clean)
-        end
-    end
-
-    pcall(function()
-        local seedGui, scrollFrame = GetSeedShopScrollingFrame()
-        if not seedGui then return end
-
-        local containers = {}
-        if scrollFrame then
-            table.insert(containers, scrollFrame)
-        end
-        for _, obj in ipairs(seedGui:GetDescendants()) do
-            if obj:IsA("ScrollingFrame") and not table.find(containers, obj) then
-                table.insert(containers, obj)
-            end
-        end
-
-        for _, sf in ipairs(containers) do
-            for _, child in ipairs(sf:GetChildren()) do
-                if not child:IsA("UIComponent") and child:IsA("GuiObject") then
-                    local attrName = child:GetAttribute("ItemName") or child:GetAttribute("SeedName") or child:GetAttribute("Item") or child:GetAttribute("Name")
-                    if type(attrName) == "string" and attrName ~= "" then
-                        addSeedItem(attrName)
-                    end
-
-                    -- Hanya ambil child.Name jika bukan ItemFrame / Frame / Daily Reward
-                    addSeedItem(child.Name)
-
-                    for _, desc in ipairs(child:GetDescendants()) do
-                        if desc:IsA("TextLabel") and desc.Text ~= "" then
-                            local dName = desc.Name:lower()
-                            if dName:find("name") or dName:find("title") or dName:find("item") or dName:find("seed") or dName:find("label") then
-                                addSeedItem(desc.Text)
-                            end
-                        end
-                    end
+            if gui:IsA("ScreenGui") then
+                local gCompact = gui.Name:lower():gsub("[%s_%-]+", "")
+                if targetCompact ~= "" and gCompact:find(targetCompact, 1, true) then
+                    targetGui = gui
+                    break
                 end
             end
         end
-    end)
-
-    for _, itemName in ipairs(fallbackItems or {}) do
-        addSeedItem(itemName)
     end
 
-    return result
+    if not targetGui then return nil, nil end
+
+    for _, obj in ipairs(targetGui:GetDescendants()) do
+        if obj:IsA("ScrollingFrame") then
+            return targetGui, obj
+        end
+    end
+
+    return targetGui, nil
 end
 
 local function ScanShopItems(uiFrameName, fallbackItems)
-    local targetLower = tostring(uiFrameName or ""):lower()
-    if targetLower:gsub("[%s_%-]+", ""):find("seedshop", 1, true) then
-        return ScanSeedShopItems(fallbackItems)
-    end
-
     local result = {}
     local seen = {}
     local targetStr = tostring(uiFrameName or "")
+    local targetLower = targetStr:lower()
     local targetCompact = targetLower:gsub("[%s_%-]+", "")
     local isAnubisScan = targetLower:find("anubis", 1, true) ~= nil
 
@@ -221,16 +165,7 @@ local function ScanShopItems(uiFrameName, fallbackItems)
         local clean = StipFlavourText(name) or name
         clean = clean:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
 
-        local lower = clean:lower()
-        if clean == "" or #clean < 2
-            or lower == "frame" or lower == "frames" or lower == "itemframe" or lower == "item frame"
-            or lower == "daily reward" or lower == "free reward" or lower == "reward"
-            or lower == "common" or lower == "uncommon" or lower == "rare" or lower == "epic"
-            or lower == "legendary" or lower == "mythical" or lower == "mythic" or lower == "divine"
-            or lower == "prismatic" or lower == "transcendent" or lower == "secret"
-            or lower:find("itemframe") or lower:find("daily reward") or lower:find("free reward")
-            or lower:find("sheckle") or lower:find("warning") or lower:find("warn") or lower:find("alert")
-            or clean:match("^[%$%d%,%.%s]+$") or clean:match("^x%d+$") then
+        if IsBlockedShopLabel(clean, isAnubisScan) then
             return
         end
 
@@ -265,11 +200,13 @@ local function ScanShopItems(uiFrameName, fallbackItems)
                 if obj:IsA("ScrollingFrame") then
                     for _, child in ipairs(obj:GetChildren()) do
                         if not child:IsA("UIComponent") and child:IsA("GuiObject") then
-                            local attrName = child:GetAttribute("ItemName") or child:GetAttribute("Item") or child:GetAttribute("Name")
+                            local attrName = child:GetAttribute("ItemName") or child:GetAttribute("SeedName") or child:GetAttribute("Item") or child:GetAttribute("Name")
                             if type(attrName) == "string" and attrName ~= "" then
                                 addItem(attrName)
                             end
+
                             addItem(child.Name)
+
                             for _, desc in ipairs(child:GetDescendants()) do
                                 if desc:IsA("TextLabel") and desc.Text ~= "" then
                                     local dName = desc.Name:lower()
@@ -1289,7 +1226,7 @@ CreateToggle(SecShadyScarecrown, "Give A Seed On/Off", function(state) getgenv()
 local SecAutoAcorn = CreateAccordionSection(TabEvent, "AUTO ACORN")
 CreateToggle(SecAutoAcorn, "Auto Shovel Acorn On/Off", function(state) getgenv().ZedHubConfig.AutoShovel = state end)
 
--- === SHOP SEED SCAN ONLY (AUTO BUY & AUTO BUY ALL KHUSUS SEED SHOP) ===
+-- === 3 SHOP: SEED, EGG, GEAR (ANTI-DUPLIKAT + NO PADDING + AUTO BUY / BUY ALL) ===
 local SecShopSeed = CreateAccordionSection(TabShop, "SHOP SEED")
 local _, RefreshSeedScan = CreateSelectedDropdown(SecShopSeed, "Shop Seed List", {}, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainSeed.Items = items
@@ -1396,7 +1333,7 @@ Instance.new("UICorner", ClickBtn).CornerRadius = UDim.new(0, 4)
 
 
 -- =========================================================================
--- BACKEND LOOP (AUTO BUY & AUTO BUY ALL KHUSUS SEED SHOP)
+-- BACKEND LOOP (3 SHOP: AUTO BUY SELECTED & AUTO BUY ALL)
 -- =========================================================================
 local Fn14 = function(optionName, callback)
     task.spawn(function()
@@ -1438,11 +1375,45 @@ Fn14("Auto Buy AnubisCoin", function()
     task.wait(0.5)
 end)
 
+local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg)
+    if not cfg then return end
+    local _, scrollFrame = GetShopScrollingFrame(guiName)
+    local scannedItems = ScanShopItems(guiName, {})
+    local getStock = shop.GetStockGeneric or function(container, mode, item) return item end
+
+    local function fireBuy(itemName)
+        local stockVal = scrollFrame and getStock(scrollFrame, "Normal", itemName) or itemName
+        if stockVal and gameEvents:FindFirstChild(remoteName) then
+            if passShopArg then
+                gameEvents[remoteName]:FireServer("Shop", stockVal)
+            else
+                gameEvents[remoteName]:FireServer(stockVal)
+            end
+            task.wait(0.15)
+        end
+    end
+
+    if cfg.Active then
+        local selectedMap = {}
+        for _, chosenName in ipairs(cfg.Items or {}) do
+            selectedMap[CanonicalItemKey(chosenName)] = chosenName
+        end
+
+        for _, scannedItem in ipairs(scannedItems) do
+            if selectedMap[CanonicalItemKey(scannedItem)] then
+                fireBuy(scannedItem)
+            end
+        end
+    elseif cfg.BuyAll then
+        for _, scannedItem in ipairs(scannedItems) do
+            fireBuy(scannedItem)
+        end
+    end
+end
+
 task.spawn(function()
     while task.wait(0.5) do
         pcall(function()
-            local getStock = shop.GetStockGeneric or function(container, mode, item) return item end
-
             if getgenv().ZedHubConfig.FallMarketBuy.Active then
                 for _, v_6 in ipairs(getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items) do
                     gameEvents.BuyEventShopStock:FireServer(v_6, "Fall Market Seed Shop")
@@ -1462,34 +1433,9 @@ task.spawn(function()
                 end
             end
 
-            -- === SHOP SEED ONLY: SCAN -> AUTO BUY (SELECTED) & AUTO BUY ALL ===
-            local _, seedScroll = GetSeedShopScrollingFrame()
-            local scannedSeedList = ScanSeedShopItems({})
-
-            if getgenv().ZedHubConfig.MainShopBuy.MainSeed.Active then
-                local selectedMap = {}
-                for _, chosenName in ipairs(getgenv().ZedHubConfig.MainShopBuy.MainSeed.Items) do
-                    selectedMap[CanonicalItemKey(chosenName)] = chosenName
-                end
-
-                for _, scannedSeed in ipairs(scannedSeedList) do
-                    if selectedMap[CanonicalItemKey(scannedSeed)] then
-                        local v_6 = seedScroll and getStock(seedScroll, "Normal", scannedSeed) or scannedSeed
-                        if v_6 and gameEvents:FindFirstChild("BuySeedStock") then
-                            gameEvents.BuySeedStock:FireServer("Shop", v_6)
-                            task.wait(0.15)
-                        end
-                    end
-                end
-            elseif getgenv().ZedHubConfig.MainShopBuy.MainSeed.BuyAll then
-                for _, scannedSeed in ipairs(scannedSeedList) do
-                    local v_6 = seedScroll and getStock(seedScroll, "Normal", scannedSeed) or scannedSeed
-                    if v_6 and gameEvents:FindFirstChild("BuySeedStock") then
-                        gameEvents.BuySeedStock:FireServer("Shop", v_6)
-                        task.wait(0.15)
-                    end
-                end
-            end
+            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainSeed, "Seed_Shop", "BuySeedStock", true)
+            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainEgg, "PetShop_UI", "BuyPetEgg", false)
+            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainGear, "Gear_Shop", "BuyGearStock", false)
         end)
     end
 end)
@@ -1531,4 +1477,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Seed Shop Clean Scan + Auto Buy / Buy All Loaded!")
+print("ZedHub 3 Shops Anti-Duplikat & No Padding Loaded!")
