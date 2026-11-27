@@ -12,8 +12,10 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local gameEvents = ReplicatedStorage:WaitForChild("GameEvents", 5) or ReplicatedStorage
 local shop = rawget(getgenv(), "shop") or {}
 
-if PlayerGui:FindFirstChild("ZedHubStrictUI") then
-    PlayerGui.ZedHubStrictUI:Destroy()
+for _, oldGui in ipairs(PlayerGui:GetChildren()) do
+    if oldGui.Name == "ZedHubStrictUI" then
+        oldGui:Destroy()
+    end
 end
 
 -- =========================================================================
@@ -87,24 +89,36 @@ local function CanonicalItemKey(str)
     return s:gsub("%s+", "")
 end
 
+local BLOCKED_WORDS = {
+    "frame", "frames", "item", "items",
+    "padding", "layout", "grid", "stroke", "corner", "scale",
+    "template", "sample", "clone", "stock", "buy", "robux",
+    "price", "cost", "timer", "restock", "sheckle", "sheckles",
+    "close", "title", "header", "free reward", "free", "reward", "claim",
+    "container", "holder", "divider", "spacer", "banner",
+    "warning", "warn", "alert", "caution", "notice", "sold out", "out of stock", "locked"
+}
+
 local function IsBlockedShopLabel(clean, isAnubisScan)
     local lower = clean:lower()
     if clean == "" or #clean < 2 then
         return true
     end
-    if lower == "frame" or lower == "frames" or lower == "item" or lower == "items"
-        or lower:find("padding") or lower:find("layout") or lower:find("grid")
-        or lower:find("stroke") or lower:find("corner") or lower:find("scale")
-        or lower:find("template") or lower:find("sample") or lower:find("clone")
-        or lower:find("stock") or lower:find("buy") or lower:find("robux")
-        or lower:find("price") or lower:find("cost") or lower:find("timer")
-        or lower:find("restock") or lower:find("sheckle")
-        or lower:find("close") or lower:find("title") or lower:find("header")
-        or lower:find("free reward") or lower:find("reward") or lower:find("claim")
-        or lower:find("frame") or lower:find("container") or lower:find("holder")
-        or lower:find("divider") or lower:find("spacer") or lower:find("banner")
-        or (not isAnubisScan and lower:find("coin"))
-        or (lower:find("shop") and #clean <= 16) then
+
+    for _, word in ipairs(BLOCKED_WORDS) do
+        if lower == word or lower:find(word, 1, true) then
+            if word == "coin" and isAnubisScan then
+                -- Izinkan pada scan Anubis
+            else
+                return true
+            end
+        end
+    end
+
+    if not isAnubisScan and lower:find("coin", 1, true) then
+        return true
+    end
+    if lower:find("shop", 1, true) and #clean <= 16 then
         return true
     end
     if clean:match("^[%$%d%,%.%s]+$") or clean:match("^x%d+$") then
@@ -179,6 +193,7 @@ local function ScanShopItems(uiFrameName, fallbackItems)
                                 local dName = desc.Name:lower()
                                 if dName:find("name") or dName:find("title") or dName:find("item")
                                     or dName:find("seed") or dName:find("gear") or dName:find("egg")
+                                    or dName:find("pet") or dName:find("label") or dName:find("text")
                                     or (isAnubisScan and desc.TextTransparency < 0.9) then
                                     addItem(desc.Text)
                                 end
@@ -235,7 +250,8 @@ local function GetAllShopItemsForBuyAll(guiName, scrollFrame, fallbackList)
                     if desc:IsA("TextLabel") and desc.Text ~= "" then
                         local dName = desc.Name:lower()
                         if dName:find("name") or dName:find("title") or dName:find("item")
-                            or dName:find("seed") or dName:find("gear") or dName:find("egg") then
+                            or dName:find("seed") or dName:find("gear") or dName:find("egg")
+                            or dName:find("pet") or dName:find("label") or dName:find("text") then
                             pushItem(desc.Text)
                         end
                     end
@@ -874,6 +890,12 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
 
     local function rebuildList(sourceList)
         currentItems = sourceList or {}
+        if selectedSingle and not table.find(currentItems, selectedSingle) then
+            selectedSingle = nil
+            updateSummary()
+            if onItemChanged then onItemChanged(selectedSingle) end
+        end
+
         for _, child in ipairs(listContainer:GetChildren()) do
             if child:IsA("TextButton") then
                 child:Destroy()
@@ -1091,6 +1113,18 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     end
 
     local function rebuildList(sourceList)
+        local validSelected = {}
+        for _, item in ipairs(selectedItems) do
+            if table.find(sourceList, item) then
+                table.insert(validSelected, item)
+            end
+        end
+        if #validSelected ~= #selectedItems then
+            selectedItems = validSelected
+            updateSummary()
+            if onItemsChanged then onItemsChanged(selectedItems) end
+        end
+
         for _, child in ipairs(listContainer:GetChildren()) do
             if child:IsA("TextButton") then
                 child:Destroy()
@@ -1242,7 +1276,7 @@ CreateToggle(SecShadyScarecrown, "Give A Seed On/Off", function(state) getgenv()
 local SecAutoAcorn = CreateAccordionSection(TabEvent, "AUTO ACORN")
 CreateToggle(SecAutoAcorn, "Auto Shovel Acorn On/Off", function(state) getgenv().ZedHubConfig.AutoShovel = state end)
 
--- === 3 SHOP MENGANDALKAN HASIL SCAN (TANPA LIST MANUAL & TANPA FRAME / FREE REWARD) ===
+-- === 3 SHOP MENGANDALKAN HASIL SCAN ===
 local SecShopEgg = CreateAccordionSection(TabShop, "SHOP EGG")
 local _, RefreshEggScan = CreateSelectedDropdown(SecShopEgg, "Shop Egg List", {}, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items
@@ -1524,4 +1558,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Scan-Only 3 Shops & Clean Filter Loaded Successfully!")
+print("ZedHub Egg Scan Fixed & Seed List Cleared Loaded Successfully!")
