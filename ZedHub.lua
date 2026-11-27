@@ -33,7 +33,7 @@ getgenv().ZedHubConfig = {
     PreventSellMutation = {},
     PreventSellVariant = {},
 
-    AnubisCoinShopBuy = {
+    AnubisCoinBuy = {
         Active = false,
         SelectedItem = nil
     },
@@ -55,7 +55,7 @@ getgenv().ZedHubConfig = {
 
 -- Tabel 'enabled' sebagai pemicu backend
 local enabled = {
-    ["Anubis Coin Shop"] = nil,
+    ["AnubisCoin"] = nil,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
     ["Select Fall Market Cosmetic Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallCrate.Items,
@@ -97,7 +97,7 @@ local function ScanShopItems(uiFrameName, fallbackItems)
             or lower:find("template") or lower:find("sample") or lower:find("clone")
             or lower:find("stock") or lower:find("buy") or lower:find("robux")
             or lower:find("price") or lower:find("cost") or lower:find("timer")
-            or lower:find("restock") or lower:find("coin") or lower:find("sheckle")
+            or lower:find("restock") or lower:find("sheckle")
             or lower:find("close") or lower:find("title") or lower:find("header")
             or (lower:find("shop") and #clean <= 16) then
             return true
@@ -194,12 +194,6 @@ end
 local function TriggerAnubisBuy(itemName)
     if not itemName or itemName == "" then return end
 
-    pcall(function()
-        if gameEvents:FindFirstChild("BuyEventShopStock") then
-            gameEvents.BuyEventShopStock:FireServer(itemName, "Anubis Coin Shop")
-        end
-    end)
-
     local candidateRemotes = {}
     local seenRemotes = {}
 
@@ -208,7 +202,7 @@ local function TriggerAnubisBuy(itemName)
         for _, obj in ipairs(root:GetDescendants()) do
             if obj:IsA("RemoteEvent") and not seenRemotes[obj] then
                 local n = obj.Name:lower()
-                if n:find("anubiscoinshop") or n:find("anubis") or n:find("coinshop") or (n:find("event") and n:find("shop")) then
+                if n:find("anubiscoin") or n:find("anubis") or n:find("coinshop") then
                     seenRemotes[obj] = true
                     table.insert(candidateRemotes, obj)
                 end
@@ -223,8 +217,8 @@ local function TriggerAnubisBuy(itemName)
 
     for _, remote in ipairs(candidateRemotes) do
         pcall(function()
-            remote:FireServer(itemName, "Anubis Coin Shop")
-            remote:FireServer("Anubis Coin Shop", itemName)
+            remote:FireServer(itemName, "AnubisCoin")
+            remote:FireServer("AnubisCoin", itemName)
             remote:FireServer(itemName)
         end)
     end
@@ -700,6 +694,211 @@ local function CreateToggle(parentSec, text, callback)
     return row
 end
 
+local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChanged, shopGuiName)
+    local dropFrame = Instance.new("Frame", parentSec)
+    dropFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+    dropFrame.BackgroundTransparency = 0.5
+    dropFrame.Size = UDim2.new(1, 0, 0, 32)
+    Instance.new("UICorner", dropFrame).CornerRadius = UDim.new(0, 4)
+
+    local dropBtn = Instance.new("TextButton", dropFrame)
+    dropBtn.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+    dropBtn.BackgroundTransparency = 0.4
+    dropBtn.Size = UDim2.new(1, 0, 1, 0)
+    dropBtn.Font = Enum.Font.GothamBold
+    dropBtn.Text = "  📂 " .. titleText
+    dropBtn.TextColor3 = Color3.fromRGB(147, 197, 253)
+    dropBtn.TextSize = 14.5
+    dropBtn.TextXAlignment = Enum.TextXAlignment.Left
+    Instance.new("UICorner", dropBtn).CornerRadius = UDim.new(0, 4)
+
+    local summaryLabel = Instance.new("TextLabel", dropBtn)
+    summaryLabel.BackgroundTransparency = 1
+    summaryLabel.Position = UDim2.new(1, -230, 0, 0)
+    summaryLabel.Size = UDim2.new(0, 210, 1, 0)
+    summaryLabel.Font = Enum.Font.GothamBold
+    summaryLabel.Text = "[None]"
+    summaryLabel.TextColor3 = Color3.fromRGB(96, 165, 250)
+    summaryLabel.TextSize = 13.5
+    summaryLabel.TextXAlignment = Enum.TextXAlignment.Right
+
+    local dropArrow = Instance.new("TextLabel", dropBtn)
+    dropArrow.BackgroundTransparency = 1
+    dropArrow.Position = UDim2.new(1, -20, 0, 0)
+    dropArrow.Size = UDim2.new(0, 15, 1, 0)
+    dropArrow.Font = Enum.Font.GothamBold
+    dropArrow.Text = "▼"
+    dropArrow.TextColor3 = Color3.fromRGB(147, 197, 253)
+    dropArrow.TextSize = 11
+
+    local popupOverlay = Instance.new("Frame", ScreenGui)
+    popupOverlay.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+    popupOverlay.BackgroundTransparency = 0.05
+    popupOverlay.Size = UDim2.new(0, 285, 0, 275)
+    popupOverlay.AnchorPoint = Vector2.new(0.5, 0.5)
+    popupOverlay.Position = UDim2.new(0.69, 0, 0.55, 0)
+    popupOverlay.Visible = false
+    popupOverlay.ZIndex = 10
+    Instance.new("UICorner", popupOverlay).CornerRadius = UDim.new(0, 8)
+
+    local popupStroke = Instance.new("UIStroke", popupOverlay)
+    popupStroke.Color = Color3.fromRGB(59, 130, 246)
+    popupStroke.Thickness = 1.5
+
+    local popupHeader = Instance.new("Frame", popupOverlay)
+    popupHeader.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+    popupHeader.Size = UDim2.new(1, 0, 0, 32)
+    popupHeader.ZIndex = 11
+    Instance.new("UICorner", popupHeader).CornerRadius = UDim.new(0, 8)
+
+    local popupTitle = Instance.new("TextLabel", popupHeader)
+    popupTitle.BackgroundTransparency = 1
+    popupTitle.Position = UDim2.new(0, 12, 0, 0)
+    popupTitle.Size = UDim2.new(1, -20, 1, 0)
+    popupTitle.Font = Enum.Font.GothamBold
+    popupTitle.Text = "⚙️ " .. titleText
+    popupTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    popupTitle.TextSize = 13.5
+    popupTitle.TextXAlignment = Enum.TextXAlignment.Left
+    popupTitle.ZIndex = 12
+
+    local popupBody = Instance.new("Frame", popupOverlay)
+    popupBody.BackgroundTransparency = 1
+    popupBody.Position = UDim2.new(0, 0, 0, 34)
+    popupBody.Size = UDim2.new(1, 0, 1, -34)
+    popupBody.ZIndex = 11
+
+    local pbLayout = Instance.new("UIListLayout", popupBody)
+    pbLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    pbLayout.Padding = UDim.new(0, 5)
+
+    local pbPadding = Instance.new("UIPadding", popupBody)
+    pbPadding.PaddingTop = UDim.new(0, 4)
+    pbPadding.PaddingLeft = UDim.new(0, 8)
+    pbPadding.PaddingRight = UDim.new(0, 8)
+    pbPadding.PaddingBottom = UDim.new(0, 8)
+
+    local searchBox = Instance.new("TextBox", popupBody)
+    searchBox.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+    searchBox.BackgroundTransparency = 0.3
+    searchBox.Size = UDim2.new(1, 0, 0, 28)
+    searchBox.Font = Enum.Font.Gotham
+    searchBox.PlaceholderText = "🔍 Search item..."
+    searchBox.Text = ""
+    searchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    searchBox.PlaceholderColor3 = Color3.fromRGB(160, 185, 220)
+    searchBox.TextSize = 13
+    searchBox.ZIndex = 12
+    Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 4)
+
+    local listContainer = Instance.new("ScrollingFrame", popupBody)
+    listContainer.BackgroundTransparency = 1
+    listContainer.Size = UDim2.new(1, 0, 0, 185)
+    listContainer.CanvasSize = UDim2.new(0, 0, 0, (#itemsTable * 32) + 10)
+    listContainer.ScrollBarThickness = 3
+    listContainer.ZIndex = 12
+
+    local listLayout = Instance.new("UIListLayout", listContainer)
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Padding = UDim.new(0, 4)
+
+    local selectedSingle = nil
+    local itemRows = {}
+
+    local function updateSummary()
+        summaryLabel.Text = selectedSingle and ("[" .. selectedSingle .. "]") or "[None]"
+    end
+
+    local function applyFilter()
+        local query = searchBox.Text:lower()
+        local visibleCount = 0
+        for _, rowData in ipairs(itemRows) do
+            if query == "" or string.find(rowData.Name:lower(), query, 1, true) then
+                rowData.Btn.Visible = true
+                visibleCount = visibleCount + 1
+            else
+                rowData.Btn.Visible = false
+            end
+        end
+        listContainer.CanvasSize = UDim2.new(0, 0, 0, (visibleCount * 32) + 10)
+    end
+
+    local function rebuildList(sourceList)
+        for _, child in ipairs(listContainer:GetChildren()) do
+            if child:IsA("TextButton") then
+                child:Destroy()
+            end
+        end
+        table.clear(itemRows)
+
+        for _, itemName in ipairs(sourceList) do
+            local isSelected = (selectedSingle == itemName)
+
+            local itemRow = Instance.new("TextButton", listContainer)
+            itemRow.BackgroundColor3 = isSelected and Color3.fromRGB(59, 130, 246) or Color3.fromRGB(30, 41, 59)
+            itemRow.BackgroundTransparency = isSelected and 0.1 or 0.4
+            itemRow.Size = UDim2.new(1, 0, 0, 28)
+            itemRow.AutoButtonColor = false
+            itemRow.Font = Enum.Font.GothamBold
+            itemRow.Text = "    " .. itemName
+            itemRow.TextColor3 = Color3.fromRGB(255, 255, 255)
+            itemRow.TextSize = 14.5
+            itemRow.TextXAlignment = Enum.TextXAlignment.Left
+            itemRow.ZIndex = 13
+            Instance.new("UICorner", itemRow).CornerRadius = UDim.new(0, 3)
+
+            table.insert(itemRows, {Btn = itemRow, Name = itemName})
+
+            itemRow.MouseButton1Click:Connect(function()
+                if selectedSingle == itemName then
+                    selectedSingle = nil
+                else
+                    selectedSingle = itemName
+                end
+
+                for _, r in ipairs(itemRows) do
+                    local activeRow = (selectedSingle == r.Name)
+                    r.Btn.BackgroundColor3 = activeRow and Color3.fromRGB(59, 130, 246) or Color3.fromRGB(30, 41, 59)
+                    r.Btn.BackgroundTransparency = activeRow and 0.1 or 0.4
+                end
+
+                updateSummary()
+                if onItemChanged then onItemChanged(selectedSingle) end
+            end)
+        end
+
+        applyFilter()
+    end
+
+    rebuildList(itemsTable)
+    searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
+
+    local isListOpen = false
+    dropBtn.MouseButton1Click:Connect(function()
+        isListOpen = not isListOpen
+        if isListOpen and shopGuiName then
+            rebuildList(ScanShopItems(shopGuiName, itemsTable))
+        end
+        popupOverlay.Visible = isListOpen
+        dropArrow.Text = isListOpen and "▲" or "▼"
+    end)
+
+    MainFrame.InputBegan:Connect(function(input)
+        if isListOpen and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            task.delay(0.05, function()
+                if isListOpen then
+                    isListOpen = false
+                    popupOverlay.Visible = false
+                    dropArrow.Text = "▼"
+                    searchBox.Text = ""
+                end
+            end)
+        end
+    end)
+
+    return dropFrame
+end
+
 local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsChanged, shopGuiName)
     local dropFrame = Instance.new("Frame", parentSec)
     dropFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
@@ -962,16 +1161,15 @@ local SecFallHarvest = CreateAccordionSection(TabEvent, "FALL HARVEST")
 CreateToggle(SecFallHarvest, "Required Collection Plant", function(state) getgenv().ZedHubConfig.AutoCollect = state end)
 CreateToggle(SecFallHarvest, "Required Submit Plant", function(state) getgenv().ZedHubConfig.AutoSubmit = state end)
 
-local SecAnubisCoinShop = CreateAccordionSection(TabEvent, "Anubis Coin Shop")
-CreateSelectedDropdown(SecAnubisCoinShop, "Anubis Coin Shop", {
+local SecAnubisCoin = CreateAccordionSection(TabEvent, "AnubisCoin")
+CreateSingleDropdown(SecAnubisCoin, "AnubisCoin", {
     "Anubis Egg", "Anubis Crate", "Anubis Seed", "Anubis Gear"
-}, function(items)
-    local chosen = (items and #items > 0) and items[#items] or nil
-    getgenv().ZedHubConfig.AnubisCoinShopBuy.SelectedItem = chosen
-    enabled["Anubis Coin Shop"] = chosen
-end, "AnubisCoinShop")
-CreateActionToggle(SecAnubisCoinShop, "Auto Buy Anubis Coin Shop", function(state)
-    getgenv().ZedHubConfig.AnubisCoinShopBuy.Active = state
+}, function(selectedItem)
+    getgenv().ZedHubConfig.AnubisCoinBuy.SelectedItem = selectedItem
+    enabled["AnubisCoin"] = selectedItem
+end, "AnubisCoin")
+CreateActionToggle(SecAnubisCoin, "Auto Buy AnubisCoin", function(state)
+    getgenv().ZedHubConfig.AnubisCoinBuy.Active = state
 end)
 
 local SecShadyScarecrown = CreateAccordionSection(TabEvent, "SHADY SCARECROW")
@@ -1075,7 +1273,7 @@ Instance.new("UICorner", ClickBtn).CornerRadius = UDim.new(0, 4)
 
 
 -- =========================================================================
--- BACKEND LOOP (AUTO BUY + ANUBIS COIN SHOP + Fn14 INTEGRATED LOGIC)
+-- BACKEND LOOP (AUTO BUY + ANUBISCOIN + Fn14 INTEGRATED LOGIC)
 -- =========================================================================
 local Fn14 = function(optionName, callback)
     task.spawn(function()
@@ -1104,19 +1302,15 @@ Fn14("Auto Sell", function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
--- Eksekusi Pemicu Auto Buy Anubis Coin Shop Menggunakan Fn14
-Fn14("Auto Buy Anubis Coin Shop", function()
-    if not getgenv().ZedHubConfig.AnubisCoinShopBuy.Active then
+-- Eksekusi Pemicu Auto Buy AnubisCoin Menggunakan Fn14
+Fn14("Auto Buy AnubisCoin", function()
+    if not getgenv().ZedHubConfig.AnubisCoinBuy.Active then
         return
     end
 
-    local selectedItem = getgenv().ZedHubConfig.AnubisCoinShopBuy.SelectedItem or enabled["Anubis Coin Shop"]
+    local selectedItem = getgenv().ZedHubConfig.AnubisCoinBuy.SelectedItem or enabled["AnubisCoin"]
     if not selectedItem or selectedItem == "" then
         return
-    end
-
-    if gameEvents:FindFirstChild("BuyEventShopStock") then
-        gameEvents.BuyEventShopStock:FireServer(selectedItem, "Anubis Coin Shop")
     end
 
     TriggerAnubisBuy(selectedItem)
@@ -1251,4 +1445,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Anubis Coin Shop & Anti-Hold Auto Sell Loaded Successfully!")
+print("ZedHub AnubisCoin & Anti-Hold Auto Sell Loaded Successfully!")
