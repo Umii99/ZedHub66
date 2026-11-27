@@ -64,13 +64,58 @@ local enabled = {
 }
 
 -- =========================================================================
--- HELPER & DYNAMIC SCANNER (REPLICATED STORAGE & BACKPACK)
+-- HELPER & DYNAMIC SCANNER (REPLICATED STORAGE, BACKPACK & SHOP UI)
 -- =========================================================================
 local function StipFlavourText(arg)
     if arg and arg ~= "" then
         return arg:gsub("%b[]", ""):gsub("^%s*(.-)%s*$", "%1")
     end
     return nil
+end
+
+local function ScanShopItems(uiFrameName, fallbackItems)
+    local result = {}
+    local seen = {}
+
+    local function addItem(name)
+        if type(name) ~= "string" then return end
+        local clean = StipFlavourText(name) or name
+        local lower = clean:lower()
+
+        if clean == ""
+            or lower:find("uilist") or lower:find("uipadding") or lower:find("uigrid")
+            or lower:find("stock") or lower:find("buy") or lower:find("robux")
+            or clean:match("^[%$%d%,%.%s]+$")
+            or clean:match("^x%d+$") then
+            return
+        end
+
+        if not seen[lower] then
+            seen[lower] = true
+            table.insert(result, clean)
+        end
+    end
+
+    pcall(function()
+        local shopGui = PlayerGui:FindFirstChild(uiFrameName)
+        local scrollFrame = shopGui
+            and shopGui:FindFirstChild("Frame")
+            and shopGui.Frame:FindFirstChild("ScrollingFrame")
+
+        if scrollFrame then
+            for _, child in ipairs(scrollFrame:GetChildren()) do
+                if child:IsA("GuiObject") and child.Name ~= "Template" and child.Name ~= "Sample" then
+                    addItem(child.Name)
+                end
+            end
+        end
+    end)
+
+    for _, itemName in ipairs(fallbackItems or {}) do
+        addItem(itemName)
+    end
+
+    return result
 end
 
 local scannedFruits = {}
@@ -543,7 +588,7 @@ local function CreateToggle(parentSec, text, callback)
     return row
 end
 
-local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsChanged)
+local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsChanged, shopGuiName)
     local dropFrame = Instance.new("Frame", parentSec)
     dropFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
     dropFrame.BackgroundTransparency = 0.5
@@ -654,57 +699,21 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     local selectedItems = {}
     local itemRows = {}
 
-    for _, itemName in ipairs(itemsTable) do
-        local itemRow = Instance.new("TextButton", listContainer)
-        itemRow.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
-        itemRow.BackgroundTransparency = 0.4
-        itemRow.Size = UDim2.new(1, 0, 0, 28)
-        itemRow.AutoButtonColor = false
-        itemRow.Font = Enum.Font.GothamBold
-        itemRow.Text = "    " .. itemName
-        itemRow.TextColor3 = Color3.fromRGB(255, 255, 255)
-        itemRow.TextSize = 14.5
-        itemRow.TextXAlignment = Enum.TextXAlignment.Left
-        itemRow.ZIndex = 13
-        Instance.new("UICorner", itemRow).CornerRadius = UDim.new(0, 3)
-
-        table.insert(itemRows, {Btn = itemRow, Name = itemName})
-
-        local isSelected = false
-        itemRow.MouseButton1Click:Connect(function()
-            isSelected = not isSelected
-            
-            if isSelected then
-                itemRow.BackgroundColor3 = Color3.fromRGB(59, 130, 246)
-                itemRow.BackgroundTransparency = 0.1
-                itemRow.TextColor3 = Color3.fromRGB(255, 255, 255)
-                table.insert(selectedItems, itemName)
-            else
-                itemRow.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
-                itemRow.BackgroundTransparency = 0.4
-                itemRow.TextColor3 = Color3.fromRGB(255, 255, 255)
-                for i, v in ipairs(selectedItems) do
-                    if v == itemName then table.remove(selectedItems, i) end
-                end
-            end
-
-            if #selectedItems == 0 then
-                summaryLabel.Text = "[0 Selected]"
-            elseif #selectedItems == 1 then
-                summaryLabel.Text = "[" .. selectedItems[1] .. "]"
-            else
-                summaryLabel.Text = "[" .. #selectedItems .. " Items Selected]"
-            end
-            
-            if onItemsChanged then onItemsChanged(selectedItems) end
-        end)
+    local function updateSummary()
+        if #selectedItems == 0 then
+            summaryLabel.Text = "[0 Selected]"
+        elseif #selectedItems == 1 then
+            summaryLabel.Text = "[" .. selectedItems[1] .. "]"
+        else
+            summaryLabel.Text = "[" .. #selectedItems .. " Items Selected]"
+        end
     end
 
-    searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    local function applyFilter()
         local query = searchBox.Text:lower()
         local visibleCount = 0
         for _, rowData in ipairs(itemRows) do
-            if query == "" or string.find(rowData.Name:lower(), query) then
+            if query == "" or string.find(rowData.Name:lower(), query, 1, true) then
                 rowData.Btn.Visible = true
                 visibleCount = visibleCount + 1
             else
@@ -712,11 +721,66 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
             end
         end
         listContainer.CanvasSize = UDim2.new(0, 0, 0, (visibleCount * 32) + 10)
-    end)
+    end
+
+    local function rebuildList(sourceList)
+        for _, child in ipairs(listContainer:GetChildren()) do
+            if child:IsA("TextButton") then
+                child:Destroy()
+            end
+        end
+        table.clear(itemRows)
+
+        for _, itemName in ipairs(sourceList) do
+            local isSelected = table.find(selectedItems, itemName) ~= nil
+
+            local itemRow = Instance.new("TextButton", listContainer)
+            itemRow.BackgroundColor3 = isSelected and Color3.fromRGB(59, 130, 246) or Color3.fromRGB(30, 41, 59)
+            itemRow.BackgroundTransparency = isSelected and 0.1 or 0.4
+            itemRow.Size = UDim2.new(1, 0, 0, 28)
+            itemRow.AutoButtonColor = false
+            itemRow.Font = Enum.Font.GothamBold
+            itemRow.Text = "    " .. itemName
+            itemRow.TextColor3 = Color3.fromRGB(255, 255, 255)
+            itemRow.TextSize = 14.5
+            itemRow.TextXAlignment = Enum.TextXAlignment.Left
+            itemRow.ZIndex = 13
+            Instance.new("UICorner", itemRow).CornerRadius = UDim.new(0, 3)
+
+            table.insert(itemRows, {Btn = itemRow, Name = itemName})
+
+            itemRow.MouseButton1Click:Connect(function()
+                local idx = table.find(selectedItems, itemName)
+                if not idx then
+                    isSelected = true
+                    itemRow.BackgroundColor3 = Color3.fromRGB(59, 130, 246)
+                    itemRow.BackgroundTransparency = 0.1
+                    table.insert(selectedItems, itemName)
+                else
+                    isSelected = false
+                    itemRow.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+                    itemRow.BackgroundTransparency = 0.4
+                    table.remove(selectedItems, idx)
+                end
+
+                updateSummary()
+                if onItemsChanged then onItemsChanged(selectedItems) end
+            end)
+        end
+
+        applyFilter()
+    end
+
+    rebuildList(itemsTable)
+
+    searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
 
     local isListOpen = false
     dropBtn.MouseButton1Click:Connect(function()
         isListOpen = not isListOpen
+        if isListOpen and shopGuiName then
+            rebuildList(ScanShopItems(shopGuiName, itemsTable))
+        end
         popupOverlay.Visible = isListOpen
         dropArrow.Text = isListOpen and "▲" or "▼"
     end)
@@ -803,17 +867,17 @@ local SecAutoAcorn = CreateAccordionSection(TabEvent, "AUTO ACORN")
 CreateToggle(SecAutoAcorn, "Auto Shovel Acorn On/Off", function(state) getgenv().ZedHubConfig.AutoShovel = state end)
 
 local SecShopEgg = CreateAccordionSection(TabShop, "SHOP EGG")
-CreateSelectedDropdown(SecShopEgg, "Shop Egg List", {"Common Egg", "Uncommon Egg", "Rare Egg", "Mythichal Egg", "Bugg Egg", "Junggle Egg"}, function(items) getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items end)
+CreateSelectedDropdown(SecShopEgg, "Shop Egg List", {"Common Egg", "Uncommon Egg", "Rare Egg", "Mythichal Egg", "Bugg Egg", "Junggle Egg"}, function(items) getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items end, "PetShop_UI")
 CreateActionToggle(SecShopEgg, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainEgg.Active = state end)
 CreateActionToggle(SecShopEgg, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainEgg.BuyAll = state end)
 
 local SecShopSeed = CreateAccordionSection(TabShop, "SHOP SEED")
-CreateSelectedDropdown(SecShopSeed, "Shop Seed List", {"Carrot", "Strawberry", "Blueberry", "Tomato", "Buttercup", "Daffodil", "Corn", "Tulip", "Bamboo", "Watermelon", "Pumpkin", "Coconut", "Manggo", "Pineapple", "Apple", "Grape", "Dragon Fruit", "Cactus", "Papper", "Mushroom", "Cacao Bean", "Beanstalk", "Ember Lily", "Suggar Apple", "Burning Bud", "Giant Pinecone", "Elder Strawberry", "Romanesco", "Crimson Thorn", "Zebra", "Zinkle", "Octobloom", "Alien Apple", "Aurum Spire"}, function(items) getgenv().ZedHubConfig.MainShopBuy.MainSeed.Items = items end)
+CreateSelectedDropdown(SecShopSeed, "Shop Seed List", {"Carrot", "Strawberry", "Blueberry", "Tomato", "Buttercup", "Daffodil", "Corn", "Tulip", "Bamboo", "Watermelon", "Pumpkin", "Coconut", "Manggo", "Pineapple", "Apple", "Grape", "Dragon Fruit", "Cactus", "Papper", "Mushroom", "Cacao Bean", "Beanstalk", "Ember Lily", "Suggar Apple", "Burning Bud", "Giant Pinecone", "Elder Strawberry", "Romanesco", "Crimson Thorn", "Zebra", "Zinkle", "Octobloom", "Alien Apple", "Aurum Spire"}, function(items) getgenv().ZedHubConfig.MainShopBuy.MainSeed.Items = items end, "Seed_Shop")
 CreateActionToggle(SecShopSeed, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainSeed.Active = state end)
 CreateActionToggle(SecShopSeed, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainSeed.BuyAll = state end)
 
 local SecShopGear = CreateAccordionSection(TabShop, "SHOP GEAR")
-CreateSelectedDropdown(SecShopGear, "Shop Gear List", {"Trowel", "Watering Can", "Advanced Sprinkler", "Grandmaster", "Godly Sprinkler", "Master Sprinkler", "Basic Sprinkler", "Harvest Tools", "Favorite Tools", "Recall Wrench", "Cleaning Spray", "Cleansing Shard", "Level Up Lollipop"}, function(items) getgenv().ZedHubConfig.MainShopBuy.MainGear.Items = items end)
+CreateSelectedDropdown(SecShopGear, "Shop Gear List", {"Trowel", "Watering Can", "Advanced Sprinkler", "Grandmaster", "Godly Sprinkler", "Master Sprinkler", "Basic Sprinkler", "Harvest Tools", "Favorite Tools", "Recall Wrench", "Cleaning Spray", "Cleansing Shard", "Level Up Lollipop"}, function(items) getgenv().ZedHubConfig.MainShopBuy.MainGear.Items = items end, "Gear_Shop")
 CreateActionToggle(SecShopGear, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainGear.Active = state end)
 CreateActionToggle(SecShopGear, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainGear.BuyAll = state end)
 
