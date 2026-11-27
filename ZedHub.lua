@@ -87,6 +87,32 @@ local function CanonicalItemKey(str)
     return s:gsub("%s+", "")
 end
 
+local function IsBlockedShopLabel(clean, isAnubisScan)
+    local lower = clean:lower()
+    if clean == "" or #clean < 2 then
+        return true
+    end
+    if lower == "frame" or lower == "frames" or lower == "item" or lower == "items"
+        or lower:find("padding") or lower:find("layout") or lower:find("grid")
+        or lower:find("stroke") or lower:find("corner") or lower:find("scale")
+        or lower:find("template") or lower:find("sample") or lower:find("clone")
+        or lower:find("stock") or lower:find("buy") or lower:find("robux")
+        or lower:find("price") or lower:find("cost") or lower:find("timer")
+        or lower:find("restock") or lower:find("sheckle")
+        or lower:find("close") or lower:find("title") or lower:find("header")
+        or lower:find("free reward") or lower:find("reward") or lower:find("claim")
+        or lower:find("frame") or lower:find("container") or lower:find("holder")
+        or lower:find("divider") or lower:find("spacer") or lower:find("banner")
+        or (not isAnubisScan and lower:find("coin"))
+        or (lower:find("shop") and #clean <= 16) then
+        return true
+    end
+    if clean:match("^[%$%d%,%.%s]+$") or clean:match("^x%d+$") then
+        return true
+    end
+    return false
+end
+
 local function ScanShopItems(uiFrameName, fallbackItems)
     local result = {}
     local seen = {}
@@ -95,34 +121,12 @@ local function ScanShopItems(uiFrameName, fallbackItems)
     local targetCompact = targetLower:gsub("[%s_%-]+", "")
     local isAnubisScan = targetLower:find("anubis", 1, true) ~= nil
 
-    local function isInvalidName(clean)
-        local lower = clean:lower()
-        if clean == "" or #clean < 2 then
-            return true
-        end
-        if lower:find("padding") or lower:find("layout") or lower:find("grid")
-            or lower:find("stroke") or lower:find("corner") or lower:find("scale")
-            or lower:find("template") or lower:find("sample") or lower:find("clone")
-            or lower:find("stock") or lower:find("buy") or lower:find("robux")
-            or lower:find("price") or lower:find("cost") or lower:find("timer")
-            or lower:find("restock") or lower:find("sheckle")
-            or lower:find("close") or lower:find("title") or lower:find("header")
-            or (not isAnubisScan and lower:find("coin"))
-            or (lower:find("shop") and #clean <= 16) then
-            return true
-        end
-        if clean:match("^[%$%d%,%.%s]+$") or clean:match("^x%d+$") then
-            return true
-        end
-        return false
-    end
-
     local function addItem(name)
         if type(name) ~= "string" then return end
         local clean = StipFlavourText(name) or name
         clean = clean:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
 
-        if isInvalidName(clean) then
+        if IsBlockedShopLabel(clean, isAnubisScan) then
             return
         end
 
@@ -196,21 +200,13 @@ end
 local function GetAllShopItemsForBuyAll(guiName, scrollFrame, fallbackList)
     local collected = {}
     local seen = {}
+    local isAnubisScan = tostring(guiName or ""):lower():find("anubis", 1, true) ~= nil
 
     local function pushItem(raw)
         if type(raw) ~= "string" then return end
         local clean = StipFlavourText(raw) or raw
         clean = clean:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
-        if clean == "" or #clean < 2 then return end
-
-        local lower = clean:lower()
-        if lower:find("padding") or lower:find("layout") or lower:find("grid")
-            or lower:find("stroke") or lower:find("corner") or lower:find("scale")
-            or lower:find("template") or lower:find("sample") or lower:find("clone")
-            or lower:find("stock") or lower:find("buy") or lower:find("robux")
-            or lower:find("price") or lower:find("cost") or lower:find("timer")
-            or lower:find("restock") or lower:find("close") or lower:find("title")
-            or lower:find("header") or clean:match("^[%$%d%,%.%s]+$") or clean:match("^x%d+$") then
+        if IsBlockedShopLabel(clean, isAnubisScan) then
             return
         end
 
@@ -1246,7 +1242,7 @@ CreateToggle(SecShadyScarecrown, "Give A Seed On/Off", function(state) getgenv()
 local SecAutoAcorn = CreateAccordionSection(TabEvent, "AUTO ACORN")
 CreateToggle(SecAutoAcorn, "Auto Shovel Acorn On/Off", function(state) getgenv().ZedHubConfig.AutoShovel = state end)
 
--- === 3 SHOP MENGANDALKAN HASIL SCAN (TANPA LIST MANUAL) ===
+-- === 3 SHOP MENGANDALKAN HASIL SCAN (TANPA LIST MANUAL & TANPA FRAME / FREE REWARD) ===
 local SecShopEgg = CreateAccordionSection(TabShop, "SHOP EGG")
 local _, RefreshEggScan = CreateSelectedDropdown(SecShopEgg, "Shop Egg List", {}, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items
@@ -1528,4 +1524,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Scan-Only 3 Shops & AnubisCoin Loaded Successfully!")
+print("ZedHub Scan-Only 3 Shops & Clean Filter Loaded Successfully!")
