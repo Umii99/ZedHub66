@@ -1,5 +1,5 @@
 --[[
-    ZEDHUB - MIDNIGHT SLATE & NEON BLUE (FINAL INTEGRATED TEST SCRIPT)
+    ZEDHUB - MIDNIGHT SLATE & NEON BLUE (CLEAN 3-SHOP SCANNER)
 ]]
 
 local Players = game:GetService("Players")
@@ -55,7 +55,6 @@ getgenv().ZedHubConfig = {
     }
 }
 
--- Tabel 'enabled' sebagai pemicu backend
 local enabled = {
     ["AnubisCoin"] = nil,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
@@ -72,7 +71,7 @@ local enabled = {
 }
 
 -- =========================================================================
--- HELPER & DYNAMIC SCANNER (REPLICATED STORAGE, BACKPACK & SHOP UI)
+-- HELPER & CLEAN SHOP SCANNER (ANTI-DUPLIKAT & ANTI-SAMPAH UI)
 -- =========================================================================
 local function StipFlavourText(arg)
     if arg and arg ~= "" then
@@ -89,42 +88,51 @@ local function CanonicalItemKey(str)
     return s:gsub("%s+", "")
 end
 
-local BLOCKED_WORDS = {
-    "frame", "frames", "item", "items",
-    "padding", "layout", "grid", "stroke", "corner", "scale",
-    "template", "sample", "clone", "stock", "buy", "robux",
-    "price", "cost", "timer", "restock", "sheckle", "sheckles",
-    "close", "title", "header", "free reward", "free", "reward", "claim",
-    "container", "holder", "divider", "spacer", "banner",
-    "warning", "warn", "alert", "caution", "notice", "sold out", "out of stock", "locked"
+-- Exact match untuk label rarity/status supaya tidak memblokir "Common Egg", "Rare Egg", dll.
+local EXACT_BLOCKED = {
+    ["frame"] = true, ["frames"] = true, ["item"] = true, ["items"] = true,
+    ["free reward"] = true, ["reward"] = true, ["free"] = true, ["claim"] = true,
+    ["warning"] = true, ["warn"] = true, ["alert"] = true, ["notice"] = true,
+    ["common"] = true, ["uncommon"] = true, ["rare"] = true, ["epic"] = true,
+    ["legendary"] = true, ["mythical"] = true, ["mythic"] = true, ["divine"] = true,
+    ["prismatic"] = true, ["transcendent"] = true, ["secret"] = true,
+    ["stock"] = true, ["no stock"] = true, ["sold out"] = true, ["out of stock"] = true,
+    ["buy"] = true, ["robux"] = true, ["price"] = true, ["cost"] = true,
+    ["timer"] = true, ["restock"] = true, ["locked"] = true, ["limited"] = true
 }
 
-local function IsBlockedShopLabel(clean, isAnubisScan)
-    local lower = clean:lower()
-    if clean == "" or #clean < 2 then
-        return true
-    end
+local SUBSTRING_BLOCKED = {
+    "padding", "layout", "grid", "stroke", "corner", "scale",
+    "template", "sample", "clone", "container", "holder",
+    "divider", "spacer", "banner", "header", "close", "free reward",
+    "warning", "sold out", "out of stock", "restock"
+}
 
-    for _, word in ipairs(BLOCKED_WORDS) do
-        if lower == word or lower:find(word, 1, true) then
-            if word == "coin" and isAnubisScan then
-                -- Izinkan pada scan Anubis
-            else
-                return true
-            end
+local function IsValidShopItemName(clean, isAnubisScan)
+    if type(clean) ~= "string" then return false end
+    local lower = clean:lower()
+
+    if clean == "" or #clean < 2 or #clean > 36 then
+        return false
+    end
+    if EXACT_BLOCKED[lower] then
+        return false
+    end
+    for _, bad in ipairs(SUBSTRING_BLOCKED) do
+        if lower:find(bad, 1, true) then
+            return false
         end
     end
-
     if not isAnubisScan and lower:find("coin", 1, true) then
-        return true
+        return false
     end
     if lower:find("shop", 1, true) and #clean <= 16 then
-        return true
+        return false
     end
-    if clean:match("^[%$%d%,%.%s]+$") or clean:match("^x%d+$") then
-        return true
+    if clean:match("^[%$%¢%d%,%.%s]+$") or clean:match("^x%d+") or clean:match("%d+¢") then
+        return false
     end
-    return false
+    return true
 end
 
 local function ScanShopItems(uiFrameName, fallbackItems)
@@ -132,15 +140,14 @@ local function ScanShopItems(uiFrameName, fallbackItems)
     local seen = {}
     local targetStr = tostring(uiFrameName or "")
     local targetLower = targetStr:lower()
-    local targetCompact = targetLower:gsub("[%s_%-]+", "")
     local isAnubisScan = targetLower:find("anubis", 1, true) ~= nil
 
-    local function addItem(name)
-        if type(name) ~= "string" then return end
-        local clean = StipFlavourText(name) or name
+    local function addItem(rawName)
+        if type(rawName) ~= "string" then return end
+        local clean = StipFlavourText(rawName) or rawName
         clean = clean:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
 
-        if IsBlockedShopLabel(clean, isAnubisScan) then
+        if not IsValidShopItemName(clean, isAnubisScan) then
             return
         end
 
@@ -152,50 +159,46 @@ local function ScanShopItems(uiFrameName, fallbackItems)
     end
 
     pcall(function()
-        local candidateGuis = {}
-        local exactGui = PlayerGui:FindFirstChild(targetStr)
-        if exactGui then
-            table.insert(candidateGuis, exactGui)
-        end
-
-        for _, gui in ipairs(PlayerGui:GetChildren()) do
-            if gui:IsA("ScreenGui") and not table.find(candidateGuis, gui) then
-                local gName = gui.Name:lower()
-                local gCompact = gName:gsub("[%s_%-]+", "")
-                if gName:find(targetLower, 1, true)
-                    or (targetCompact ~= "" and gCompact:find(targetCompact, 1, true))
-                    or (isAnubisScan and (gName:find("anubis", 1, true) or gName:find("event", 1, true))) then
-                    table.insert(candidateGuis, gui)
+        local targetGui = PlayerGui:FindFirstChild(targetStr)
+        if not targetGui then
+            for _, gui in ipairs(PlayerGui:GetChildren()) do
+                if gui:IsA("ScreenGui") and gui.Name:lower():find(targetLower, 1, true) then
+                    targetGui = gui
+                    break
                 end
             end
         end
 
-        for _, targetGui in ipairs(candidateGuis) do
-            local scrollFrames = {}
-            for _, obj in ipairs(targetGui:GetDescendants()) do
-                if obj:IsA("ScrollingFrame") then
-                    table.insert(scrollFrames, obj)
+        if targetGui then
+            local mainFrame = targetGui:FindFirstChild("Frame")
+            local primaryScroll = mainFrame and mainFrame:FindFirstChild("ScrollingFrame")
+
+            local scrolls = {}
+            if primaryScroll then
+                table.insert(scrolls, primaryScroll)
+            else
+                for _, obj in ipairs(targetGui:GetDescendants()) do
+                    if obj:IsA("ScrollingFrame") then
+                        table.insert(scrolls, obj)
+                    end
                 end
             end
 
-            for _, scrollFrame in ipairs(scrollFrames) do
+            for _, scrollFrame in ipairs(scrolls) do
                 for _, child in ipairs(scrollFrame:GetChildren()) do
-                    if not child:IsA("UIComponent") and child:IsA("GuiObject") then
-                        local attrName = child:GetAttribute("ItemName") or child:GetAttribute("Item") or child:GetAttribute("Name")
-                        if type(attrName) == "string" and attrName ~= "" then
-                            addItem(attrName)
-                        end
-
-                        addItem(child.Name)
-
-                        for _, desc in ipairs(child:GetDescendants()) do
-                            if desc:IsA("TextLabel") and desc.Text ~= "" then
-                                local dName = desc.Name:lower()
-                                if dName:find("name") or dName:find("title") or dName:find("item")
-                                    or dName:find("seed") or dName:find("gear") or dName:find("egg")
-                                    or dName:find("pet") or dName:find("label") or dName:find("text")
-                                    or (isAnubisScan and desc.TextTransparency < 0.9) then
-                                    addItem(desc.Text)
+                    if child:IsA("GuiObject") and not child:IsA("UIComponent") then
+                        -- Prioritaskan nama slot (misal: "Carrot", "Watering Can", "Common Egg")
+                        local slotName = child:GetAttribute("ItemName") or child:GetAttribute("Item") or child.Name
+                        if IsValidShopItemName(StipFlavourText(slotName) or slotName, isAnubisScan) then
+                            addItem(slotName)
+                        elseif isAnubisScan then
+                            -- Khusus Anubis Coin Shop jika nama slotnya generik, cari label judulnya saja
+                            for _, desc in ipairs(child:GetDescendants()) do
+                                if desc:IsA("TextLabel") and desc.Text ~= "" then
+                                    local dName = desc.Name:lower()
+                                    if dName:find("title") or dName:find("name") or dName:find("item") then
+                                        addItem(desc.Text)
+                                    end
                                 end
                             end
                         end
@@ -221,10 +224,9 @@ local function GetAllShopItemsForBuyAll(guiName, scrollFrame, fallbackList)
         if type(raw) ~= "string" then return end
         local clean = StipFlavourText(raw) or raw
         clean = clean:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
-        if IsBlockedShopLabel(clean, isAnubisScan) then
+        if not IsValidShopItemName(clean, isAnubisScan) then
             return
         end
-
         local key = CanonicalItemKey(clean)
         if key ~= "" and not seen[key] then
             seen[key] = true
@@ -240,22 +242,9 @@ local function GetAllShopItemsForBuyAll(guiName, scrollFrame, fallbackList)
 
     if scrollFrame then
         for _, child in ipairs(scrollFrame:GetChildren()) do
-            if not child:IsA("UIComponent") and child:IsA("GuiObject") then
-                local attr = child:GetAttribute("ItemName") or child:GetAttribute("Item") or child:GetAttribute("Name")
-                if type(attr) == "string" and attr ~= "" then
-                    pushItem(attr)
-                end
-                pushItem(child.Name)
-                for _, desc in ipairs(child:GetDescendants()) do
-                    if desc:IsA("TextLabel") and desc.Text ~= "" then
-                        local dName = desc.Name:lower()
-                        if dName:find("name") or dName:find("title") or dName:find("item")
-                            or dName:find("seed") or dName:find("gear") or dName:find("egg")
-                            or dName:find("pet") or dName:find("label") or dName:find("text") then
-                            pushItem(desc.Text)
-                        end
-                    end
-                end
+            if child:IsA("GuiObject") and not child:IsA("UIComponent") then
+                local slotName = child:GetAttribute("ItemName") or child:GetAttribute("Item") or child.Name
+                pushItem(slotName)
             end
         end
     end
@@ -308,7 +297,7 @@ local function RefreshPreventScan()
             if obj:IsA("ModuleScript") and (obj.Name:find("Crop") or obj.Name:find("Fruit")) then
                 local success, data = pcall(require, obj)
                 if success and type(data) == "table" then
-                    for key, val in pairs(data) do
+                    for key, _ in pairs(data) do
                         if type(key) == "string" and not key:find("Frame") and not key:find("UI") and #key > 2 then
                             if not table.find(scannedFruits, key) then
                                 table.insert(scannedFruits, key)
@@ -387,7 +376,7 @@ local function ShouldPreventItem(tool)
 end
 
 -- =========================================================================
--- FUNGSI SELL & TOOL (FIXED: ANTI HOLD ITEM / NYANGKUT DI TANGAN)
+-- FUNGSI SELL & TOOL
 -- =========================================================================
 local sellFunction = {}
 local tbl6 = {
@@ -1276,7 +1265,7 @@ CreateToggle(SecShadyScarecrown, "Give A Seed On/Off", function(state) getgenv()
 local SecAutoAcorn = CreateAccordionSection(TabEvent, "AUTO ACORN")
 CreateToggle(SecAutoAcorn, "Auto Shovel Acorn On/Off", function(state) getgenv().ZedHubConfig.AutoShovel = state end)
 
--- === 3 SHOP MENGANDALKAN HASIL SCAN ===
+-- === 3 SHOP MENGANDALKAN HASIL SCAN BERSIH (TANPA LIST MANUAL) ===
 local SecShopEgg = CreateAccordionSection(TabShop, "SHOP EGG")
 local _, RefreshEggScan = CreateSelectedDropdown(SecShopEgg, "Shop Egg List", {}, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items
@@ -1307,7 +1296,7 @@ task.defer(function()
     end)
 end)
 
--- === TAB AUTO SELLING & PREVENT MODE (FULL INTEGRATED) ===
+-- === TAB AUTO SELLING & PREVENT MODE ===
 local SecSell = CreateAccordionSection(TabSelling, "AUTO SELLING")
 
 CreateToggle(SecSell, "Allow Sell If Backpack Is Max", function(state)
@@ -1383,7 +1372,7 @@ Instance.new("UICorner", ClickBtn).CornerRadius = UDim.new(0, 4)
 
 
 -- =========================================================================
--- BACKEND LOOP (AUTO BUY + ANUBISCOIN + Fn14 INTEGRATED LOGIC)
+-- BACKEND LOOP
 -- =========================================================================
 local Fn14 = function(optionName, callback)
     task.spawn(function()
@@ -1397,7 +1386,6 @@ local Fn14 = function(optionName, callback)
     end)
 end
 
--- Eksekusi Pemicu Auto Sell Menggunakan Fn14 (Tanpa Hold Item)
 Fn14("Auto Sell", function()
     if not enabled["Auto Sell"] then
         return
@@ -1412,7 +1400,6 @@ Fn14("Auto Sell", function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
--- Eksekusi Pemicu Auto Buy AnubisCoin Menggunakan Fn14
 Fn14("Auto Buy AnubisCoin", function()
     if not getgenv().ZedHubConfig.AnubisCoinBuy.Active then
         return
@@ -1427,7 +1414,6 @@ Fn14("Auto Buy AnubisCoin", function()
     task.wait(0.5)
 end)
 
--- Loop Auto Buy Shop
 task.spawn(function()
     while task.wait(0.5) do
         pcall(function()
@@ -1558,4 +1544,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Egg Scan Fixed & Seed List Cleared Loaded Successfully!")
+print("ZedHub Clean 3-Shop Scanner Loaded!")
