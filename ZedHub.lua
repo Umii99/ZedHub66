@@ -97,7 +97,9 @@ local function ScanShopItems(uiFrameName, fallbackItems)
             or lower:find("template") or lower:find("sample") or lower:find("clone")
             or lower:find("stock") or lower:find("buy") or lower:find("robux")
             or lower:find("price") or lower:find("cost") or lower:find("timer")
-            or lower:find("restock") or lower:find("coin") or lower:find("sheckle") then
+            or lower:find("restock") or lower:find("coin") or lower:find("sheckle")
+            or lower:find("close") or lower:find("title") or lower:find("header")
+            or (lower:find("shop") and #clean <= 16) then
             return true
         end
         if clean:match("^[%$%d%,%.%s]+$") or clean:match("^x%d+$") then
@@ -123,36 +125,57 @@ local function ScanShopItems(uiFrameName, fallbackItems)
     end
 
     pcall(function()
-        local shopGui = PlayerGui:FindFirstChild(uiFrameName)
-        local scrollFrame = shopGui
-            and shopGui:FindFirstChild("Frame")
-            and shopGui.Frame:FindFirstChild("ScrollingFrame")
+        local targetGui = PlayerGui:FindFirstChild(uiFrameName)
+        if not targetGui then
+            local targetLower = uiFrameName:lower()
+            for _, gui in ipairs(PlayerGui:GetChildren()) do
+                if gui:IsA("ScreenGui") and gui.Name:lower():find(targetLower, 1, true) then
+                    targetGui = gui
+                    break
+                end
+            end
+        end
 
-        if scrollFrame then
-            for _, child in ipairs(scrollFrame:GetChildren()) do
-                if not child:IsA("UIComponent") and child:IsA("GuiObject") then
-                    local foundFromChild = false
+        if targetGui then
+            local scrollFrames = {}
+            for _, obj in ipairs(targetGui:GetDescendants()) do
+                if obj:IsA("ScrollingFrame") then
+                    table.insert(scrollFrames, obj)
+                end
+            end
 
-                    for _, desc in ipairs(child:GetDescendants()) do
-                        if desc:IsA("TextLabel") and desc.Text ~= "" then
-                            local dName = desc.Name:lower()
-                            if dName:find("name") or dName:find("title") or dName:find("item") or dName:find("seed") or dName:find("gear") or dName:find("egg") then
-                                addItem(desc.Text)
-                                foundFromChild = true
-                            end
+            for _, scrollFrame in ipairs(scrollFrames) do
+                for _, child in ipairs(scrollFrame:GetChildren()) do
+                    if not child:IsA("UIComponent") and child:IsA("GuiObject") then
+                        local foundFromChild = false
+
+                        local attrName = child:GetAttribute("ItemName") or child:GetAttribute("Item") or child:GetAttribute("Name")
+                        if type(attrName) == "string" and attrName ~= "" then
+                            addItem(attrName)
+                            foundFromChild = true
                         end
-                    end
 
-                    if not foundFromChild then
-                        addItem(child.Name)
-                    end
-
-                    local childLower = child.Name:lower()
-                    if childLower:find("frame") or childLower:find("slot") or childLower:find("button") or childLower:find("holder") then
                         for _, desc in ipairs(child:GetDescendants()) do
                             if desc:IsA("TextLabel") and desc.Text ~= "" then
-                                addItem(desc.Text)
-                                break
+                                local dName = desc.Name:lower()
+                                if dName:find("name") or dName:find("title") or dName:find("item") or dName:find("seed") or dName:find("gear") or dName:find("egg") then
+                                    addItem(desc.Text)
+                                    foundFromChild = true
+                                end
+                            end
+                        end
+
+                        if not foundFromChild then
+                            addItem(child.Name)
+                        end
+
+                        local childLower = child.Name:lower()
+                        if childLower:find("frame") or childLower:find("slot") or childLower:find("button") or childLower:find("holder") or childLower:find("item") then
+                            for _, desc in ipairs(child:GetDescendants()) do
+                                if desc:IsA("TextLabel") and desc.Text ~= "" then
+                                    addItem(desc.Text)
+                                    break
+                                end
                             end
                         end
                     end
@@ -168,9 +191,15 @@ local function ScanShopItems(uiFrameName, fallbackItems)
     return result
 end
 
--- Helper pemanggilan RemoteEvent Anubis secara otomatis
 local function TriggerAnubisBuy(itemName)
     if not itemName or itemName == "" then return end
+
+    pcall(function()
+        if gameEvents:FindFirstChild("BuyEventShopStock") then
+            gameEvents.BuyEventShopStock:FireServer(itemName, "Anubis Coin Shop")
+            gameEvents.BuyEventShopStock:FireServer(itemName, "AnubisCoinShop")
+        end
+    end)
 
     local candidateRemotes = {}
     local seenRemotes = {}
@@ -180,7 +209,7 @@ local function TriggerAnubisBuy(itemName)
         for _, obj in ipairs(root:GetDescendants()) do
             if obj:IsA("RemoteEvent") and not seenRemotes[obj] then
                 local n = obj.Name:lower()
-                if n:find("anubis") or (n:find("event") and n:find("shop")) or n:find("buyevent") then
+                if n:find("anubiscoinshop") or n:find("anubis") or n:find("coinshop") or (n:find("event") and n:find("shop")) then
                     seenRemotes[obj] = true
                     table.insert(candidateRemotes, obj)
                 end
@@ -194,14 +223,10 @@ local function TriggerAnubisBuy(itemName)
     end)
 
     for _, remote in ipairs(candidateRemotes) do
-        local rName = remote.Name:lower()
         pcall(function()
-            if rName:find("anubis") then
-                remote:FireServer(itemName)
-                remote:FireServer("Anubis Shop", itemName)
-            else
-                remote:FireServer(itemName, "Anubis Shop")
-            end
+            remote:FireServer(itemName)
+            remote:FireServer("AnubisCoinShop", itemName)
+            remote:FireServer("Anubis Coin Shop", itemName)
         end)
     end
 end
@@ -1144,13 +1169,12 @@ CreateToggle(SecFallHarvest, "Required Collection Plant", function(state) getgen
 CreateToggle(SecFallHarvest, "Required Submit Plant", function(state) getgenv().ZedHubConfig.AutoSubmit = state end)
 
 local SecAnubisShop = CreateAccordionSection(TabEvent, "ANUBIS SHOP")
-CreateSingleDropdown(SecAnubisShop, "Select Anubis Shop Item", {
-    "Anubis Egg", "Anubis Crate", "Anubis Seed", "Anubis Gear",
-    "Sun Scarab", "Desert Relic", "Golden Jackal", "Sandstorm Totem"
+CreateSingleDropdown(SecAnubisShop, "Select Anubis Coin Shop", {
+    "Anubis Egg", "Anubis Crate", "Anubis Seed", "Anubis Gear"
 }, function(selectedItem)
     getgenv().ZedHubConfig.AnubisShopBuy.SelectedItem = selectedItem
     enabled["Anubis Shop Item"] = selectedItem
-end, "Anubis_Shop")
+end, "AnubisCoinShop")
 CreateActionToggle(SecAnubisShop, "Auto Buy Anubis Shop", function(state)
     getgenv().ZedHubConfig.AnubisShopBuy.Active = state
 end)
@@ -1418,4 +1442,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Anubis Shop & Anti-Hold Auto Sell Loaded Successfully!")
+print("ZedHub AnubisCoinShop & Anti-Hold Auto Sell Loaded Successfully!")
