@@ -33,7 +33,7 @@ getgenv().ZedHubConfig = {
     PreventSellMutation = {},
     PreventSellVariant = {},
 
-    AnubisShopBuy = {
+    AnubisCoinShopBuy = {
         Active = false,
         SelectedItem = nil
     },
@@ -55,7 +55,7 @@ getgenv().ZedHubConfig = {
 
 -- Tabel 'enabled' sebagai pemicu backend
 local enabled = {
-    ["Anubis Shop Item"] = nil,
+    ["Anubis Coin Shop"] = nil,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
     ["Select Fall Market Cosmetic Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallCrate.Items,
@@ -197,7 +197,6 @@ local function TriggerAnubisBuy(itemName)
     pcall(function()
         if gameEvents:FindFirstChild("BuyEventShopStock") then
             gameEvents.BuyEventShopStock:FireServer(itemName, "Anubis Coin Shop")
-            gameEvents.BuyEventShopStock:FireServer(itemName, "AnubisCoinShop")
         end
     end)
 
@@ -224,9 +223,9 @@ local function TriggerAnubisBuy(itemName)
 
     for _, remote in ipairs(candidateRemotes) do
         pcall(function()
-            remote:FireServer(itemName)
-            remote:FireServer("AnubisCoinShop", itemName)
+            remote:FireServer(itemName, "Anubis Coin Shop")
             remote:FireServer("Anubis Coin Shop", itemName)
+            remote:FireServer(itemName)
         end)
     end
 end
@@ -1168,15 +1167,15 @@ local SecFallHarvest = CreateAccordionSection(TabEvent, "FALL HARVEST")
 CreateToggle(SecFallHarvest, "Required Collection Plant", function(state) getgenv().ZedHubConfig.AutoCollect = state end)
 CreateToggle(SecFallHarvest, "Required Submit Plant", function(state) getgenv().ZedHubConfig.AutoSubmit = state end)
 
-local SecAnubisShop = CreateAccordionSection(TabEvent, "ANUBIS SHOP")
-CreateSingleDropdown(SecAnubisShop, "Select Anubis Coin Shop", {
+local SecAnubisCoinShop = CreateAccordionSection(TabEvent, "Anubis Coin Shop")
+CreateSingleDropdown(SecAnubisCoinShop, "Anubis Coin Shop", {
     "Anubis Egg", "Anubis Crate", "Anubis Seed", "Anubis Gear"
 }, function(selectedItem)
-    getgenv().ZedHubConfig.AnubisShopBuy.SelectedItem = selectedItem
-    enabled["Anubis Shop Item"] = selectedItem
+    getgenv().ZedHubConfig.AnubisCoinShopBuy.SelectedItem = selectedItem
+    enabled["Anubis Coin Shop"] = selectedItem
 end, "AnubisCoinShop")
-CreateActionToggle(SecAnubisShop, "Auto Buy Anubis Shop", function(state)
-    getgenv().ZedHubConfig.AnubisShopBuy.Active = state
+CreateActionToggle(SecAnubisCoinShop, "Auto Buy Anubis Coin Shop", function(state)
+    getgenv().ZedHubConfig.AnubisCoinShopBuy.Active = state
 end)
 
 local SecShadyScarecrown = CreateAccordionSection(TabEvent, "SHADY SCARECROW")
@@ -1280,7 +1279,7 @@ Instance.new("UICorner", ClickBtn).CornerRadius = UDim.new(0, 4)
 
 
 -- =========================================================================
--- BACKEND LOOP (AUTO BUY + ANUBIS EVENT + Fn14 INTEGRATED LOGIC)
+-- BACKEND LOOP (AUTO BUY + ANUBIS COIN SHOP + Fn14 INTEGRATED LOGIC)
 -- =========================================================================
 local Fn14 = function(optionName, callback)
     task.spawn(function()
@@ -1309,16 +1308,30 @@ Fn14("Auto Sell", function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
--- Loop Auto Buy Shop & Anubis Event
+-- Eksekusi Pemicu Auto Buy Anubis Coin Shop Menggunakan Fn14
+Fn14("Auto Buy Anubis Coin Shop", function()
+    if not getgenv().ZedHubConfig.AnubisCoinShopBuy.Active then
+        return
+    end
+
+    local selectedItem = getgenv().ZedHubConfig.AnubisCoinShopBuy.SelectedItem or enabled["Anubis Coin Shop"]
+    if not selectedItem or selectedItem == "" then
+        return
+    end
+
+    if gameEvents:FindFirstChild("BuyEventShopStock") then
+        gameEvents.BuyEventShopStock:FireServer(selectedItem, "Anubis Coin Shop")
+    end
+
+    TriggerAnubisBuy(selectedItem)
+    task.wait(0.5)
+end)
+
+-- Loop Auto Buy Shop
 task.spawn(function()
     while task.wait(0.5) do
         pcall(function()
             local getStock = shop.GetStockGeneric or function(container, mode, item) return item end
-
-            if getgenv().ZedHubConfig.AnubisShopBuy.Active and getgenv().ZedHubConfig.AnubisShopBuy.SelectedItem then
-                TriggerAnubisBuy(getgenv().ZedHubConfig.AnubisShopBuy.SelectedItem)
-                task.wait(0.4)
-            end
 
             if getgenv().ZedHubConfig.FallMarketBuy.Active then
                 for _, v_6 in ipairs(getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items) do
@@ -1442,4 +1455,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub AnubisCoinShop & Anti-Hold Auto Sell Loaded Successfully!")
+print("ZedHub Anubis Coin Shop & Anti-Hold Auto Sell Loaded Successfully!")
