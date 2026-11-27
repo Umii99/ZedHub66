@@ -32,6 +32,11 @@ getgenv().ZedHubConfig = {
     PreventSellFruits = {},
     PreventSellMutation = {},
     PreventSellVariant = {},
+
+    AnubisShopBuy = {
+        Active = false,
+        SelectedItem = nil
+    },
     
     FallMarketBuy = {
         Active = false,
@@ -50,6 +55,7 @@ getgenv().ZedHubConfig = {
 
 -- Tabel 'enabled' sebagai pemicu backend
 local enabled = {
+    ["Anubis Shop Item"] = nil,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
     ["Select Fall Market Cosmetic Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallCrate.Items,
@@ -160,6 +166,44 @@ local function ScanShopItems(uiFrameName, fallbackItems)
     end
 
     return result
+end
+
+-- Helper pemanggilan RemoteEvent Anubis secara otomatis
+local function TriggerAnubisBuy(itemName)
+    if not itemName or itemName == "" then return end
+
+    local candidateRemotes = {}
+    local seenRemotes = {}
+
+    local function collectFrom(root)
+        if not root then return end
+        for _, obj in ipairs(root:GetDescendants()) do
+            if obj:IsA("RemoteEvent") and not seenRemotes[obj] then
+                local n = obj.Name:lower()
+                if n:find("anubis") or (n:find("event") and n:find("shop")) or n:find("buyevent") then
+                    seenRemotes[obj] = true
+                    table.insert(candidateRemotes, obj)
+                end
+            end
+        end
+    end
+
+    pcall(function()
+        collectFrom(gameEvents)
+        collectFrom(ReplicatedStorage)
+    end)
+
+    for _, remote in ipairs(candidateRemotes) do
+        local rName = remote.Name:lower()
+        pcall(function()
+            if rName:find("anubis") then
+                remote:FireServer(itemName)
+                remote:FireServer("Anubis Shop", itemName)
+            else
+                remote:FireServer(itemName, "Anubis Shop")
+            end
+        end)
+    end
 end
 
 local scannedFruits = {}
@@ -632,6 +676,211 @@ local function CreateToggle(parentSec, text, callback)
     return row
 end
 
+local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChanged, shopGuiName)
+    local dropFrame = Instance.new("Frame", parentSec)
+    dropFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+    dropFrame.BackgroundTransparency = 0.5
+    dropFrame.Size = UDim2.new(1, 0, 0, 32)
+    Instance.new("UICorner", dropFrame).CornerRadius = UDim.new(0, 4)
+
+    local dropBtn = Instance.new("TextButton", dropFrame)
+    dropBtn.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+    dropBtn.BackgroundTransparency = 0.4
+    dropBtn.Size = UDim2.new(1, 0, 1, 0)
+    dropBtn.Font = Enum.Font.GothamBold
+    dropBtn.Text = "  📂 " .. titleText
+    dropBtn.TextColor3 = Color3.fromRGB(147, 197, 253)
+    dropBtn.TextSize = 14.5
+    dropBtn.TextXAlignment = Enum.TextXAlignment.Left
+    Instance.new("UICorner", dropBtn).CornerRadius = UDim.new(0, 4)
+
+    local summaryLabel = Instance.new("TextLabel", dropBtn)
+    summaryLabel.BackgroundTransparency = 1
+    summaryLabel.Position = UDim2.new(1, -230, 0, 0)
+    summaryLabel.Size = UDim2.new(0, 210, 1, 0)
+    summaryLabel.Font = Enum.Font.GothamBold
+    summaryLabel.Text = "[None]"
+    summaryLabel.TextColor3 = Color3.fromRGB(96, 165, 250)
+    summaryLabel.TextSize = 13.5
+    summaryLabel.TextXAlignment = Enum.TextXAlignment.Right
+
+    local dropArrow = Instance.new("TextLabel", dropBtn)
+    dropArrow.BackgroundTransparency = 1
+    dropArrow.Position = UDim2.new(1, -20, 0, 0)
+    dropArrow.Size = UDim2.new(0, 15, 1, 0)
+    dropArrow.Font = Enum.Font.GothamBold
+    dropArrow.Text = "▼"
+    dropArrow.TextColor3 = Color3.fromRGB(147, 197, 253)
+    dropArrow.TextSize = 11
+
+    local popupOverlay = Instance.new("Frame", ScreenGui)
+    popupOverlay.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+    popupOverlay.BackgroundTransparency = 0.05
+    popupOverlay.Size = UDim2.new(0, 285, 0, 275)
+    popupOverlay.AnchorPoint = Vector2.new(0.5, 0.5)
+    popupOverlay.Position = UDim2.new(0.69, 0, 0.55, 0)
+    popupOverlay.Visible = false
+    popupOverlay.ZIndex = 10
+    Instance.new("UICorner", popupOverlay).CornerRadius = UDim.new(0, 8)
+
+    local popupStroke = Instance.new("UIStroke", popupOverlay)
+    popupStroke.Color = Color3.fromRGB(59, 130, 246)
+    popupStroke.Thickness = 1.5
+
+    local popupHeader = Instance.new("Frame", popupOverlay)
+    popupHeader.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+    popupHeader.Size = UDim2.new(1, 0, 0, 32)
+    popupHeader.ZIndex = 11
+    Instance.new("UICorner", popupHeader).CornerRadius = UDim.new(0, 8)
+
+    local popupTitle = Instance.new("TextLabel", popupHeader)
+    popupTitle.BackgroundTransparency = 1
+    popupTitle.Position = UDim2.new(0, 12, 0, 0)
+    popupTitle.Size = UDim2.new(1, -20, 1, 0)
+    popupTitle.Font = Enum.Font.GothamBold
+    popupTitle.Text = "⚙️ " .. titleText
+    popupTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    popupTitle.TextSize = 13.5
+    popupTitle.TextXAlignment = Enum.TextXAlignment.Left
+    popupTitle.ZIndex = 12
+
+    local popupBody = Instance.new("Frame", popupOverlay)
+    popupBody.BackgroundTransparency = 1
+    popupBody.Position = UDim2.new(0, 0, 0, 34)
+    popupBody.Size = UDim2.new(1, 0, 1, -34)
+    popupBody.ZIndex = 11
+
+    local pbLayout = Instance.new("UIListLayout", popupBody)
+    pbLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    pbLayout.Padding = UDim.new(0, 5)
+
+    local pbPadding = Instance.new("UIPadding", popupBody)
+    pbPadding.PaddingTop = UDim.new(0, 4)
+    pbPadding.PaddingLeft = UDim.new(0, 8)
+    pbPadding.PaddingRight = UDim.new(0, 8)
+    pbPadding.PaddingBottom = UDim.new(0, 8)
+
+    local searchBox = Instance.new("TextBox", popupBody)
+    searchBox.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+    searchBox.BackgroundTransparency = 0.3
+    searchBox.Size = UDim2.new(1, 0, 0, 28)
+    searchBox.Font = Enum.Font.Gotham
+    searchBox.PlaceholderText = "🔍 Search item..."
+    searchBox.Text = ""
+    searchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    searchBox.PlaceholderColor3 = Color3.fromRGB(160, 185, 220)
+    searchBox.TextSize = 13
+    searchBox.ZIndex = 12
+    Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 4)
+
+    local listContainer = Instance.new("ScrollingFrame", popupBody)
+    listContainer.BackgroundTransparency = 1
+    listContainer.Size = UDim2.new(1, 0, 0, 185)
+    listContainer.CanvasSize = UDim2.new(0, 0, 0, (#itemsTable * 32) + 10)
+    listContainer.ScrollBarThickness = 3
+    listContainer.ZIndex = 12
+
+    local listLayout = Instance.new("UIListLayout", listContainer)
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Padding = UDim.new(0, 4)
+
+    local selectedSingle = nil
+    local itemRows = {}
+
+    local function updateSummary()
+        summaryLabel.Text = selectedSingle and ("[" .. selectedSingle .. "]") or "[None]"
+    end
+
+    local function applyFilter()
+        local query = searchBox.Text:lower()
+        local visibleCount = 0
+        for _, rowData in ipairs(itemRows) do
+            if query == "" or string.find(rowData.Name:lower(), query, 1, true) then
+                rowData.Btn.Visible = true
+                visibleCount = visibleCount + 1
+            else
+                rowData.Btn.Visible = false
+            end
+        end
+        listContainer.CanvasSize = UDim2.new(0, 0, 0, (visibleCount * 32) + 10)
+    end
+
+    local function rebuildList(sourceList)
+        for _, child in ipairs(listContainer:GetChildren()) do
+            if child:IsA("TextButton") then
+                child:Destroy()
+            end
+        end
+        table.clear(itemRows)
+
+        for _, itemName in ipairs(sourceList) do
+            local isSelected = (selectedSingle == itemName)
+
+            local itemRow = Instance.new("TextButton", listContainer)
+            itemRow.BackgroundColor3 = isSelected and Color3.fromRGB(59, 130, 246) or Color3.fromRGB(30, 41, 59)
+            itemRow.BackgroundTransparency = isSelected and 0.1 or 0.4
+            itemRow.Size = UDim2.new(1, 0, 0, 28)
+            itemRow.AutoButtonColor = false
+            itemRow.Font = Enum.Font.GothamBold
+            itemRow.Text = "    " .. itemName
+            itemRow.TextColor3 = Color3.fromRGB(255, 255, 255)
+            itemRow.TextSize = 14.5
+            itemRow.TextXAlignment = Enum.TextXAlignment.Left
+            itemRow.ZIndex = 13
+            Instance.new("UICorner", itemRow).CornerRadius = UDim.new(0, 3)
+
+            table.insert(itemRows, {Btn = itemRow, Name = itemName})
+
+            itemRow.MouseButton1Click:Connect(function()
+                if selectedSingle == itemName then
+                    selectedSingle = nil
+                else
+                    selectedSingle = itemName
+                end
+
+                for _, r in ipairs(itemRows) do
+                    local activeRow = (selectedSingle == r.Name)
+                    r.Btn.BackgroundColor3 = activeRow and Color3.fromRGB(59, 130, 246) or Color3.fromRGB(30, 41, 59)
+                    r.Btn.BackgroundTransparency = activeRow and 0.1 or 0.4
+                end
+
+                updateSummary()
+                if onItemChanged then onItemChanged(selectedSingle) end
+            end)
+        end
+
+        applyFilter()
+    end
+
+    rebuildList(itemsTable)
+    searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
+
+    local isListOpen = false
+    dropBtn.MouseButton1Click:Connect(function()
+        isListOpen = not isListOpen
+        if isListOpen and shopGuiName then
+            rebuildList(ScanShopItems(shopGuiName, itemsTable))
+        end
+        popupOverlay.Visible = isListOpen
+        dropArrow.Text = isListOpen and "▲" or "▼"
+    end)
+
+    MainFrame.InputBegan:Connect(function(input)
+        if isListOpen and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            task.delay(0.05, function()
+                if isListOpen then
+                    isListOpen = false
+                    popupOverlay.Visible = false
+                    dropArrow.Text = "▼"
+                    searchBox.Text = ""
+                end
+            end)
+        end
+    end)
+
+    return dropFrame
+end
+
 local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsChanged, shopGuiName)
     local dropFrame = Instance.new("Frame", parentSec)
     dropFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
@@ -894,12 +1143,17 @@ local SecFallHarvest = CreateAccordionSection(TabEvent, "FALL HARVEST")
 CreateToggle(SecFallHarvest, "Required Collection Plant", function(state) getgenv().ZedHubConfig.AutoCollect = state end)
 CreateToggle(SecFallHarvest, "Required Submit Plant", function(state) getgenv().ZedHubConfig.AutoSubmit = state end)
 
-local SecFallShop = CreateAccordionSection(TabEvent, "FALL SHOP")
-CreateSelectedDropdown(SecFallShop, "Select Fall Market Pet Shop", {"Fall Egg", "Salmon", "Chipmunk", "Woodpecker", "Red Squirrel", "Marmot", "Mallard", "Sugar Glider", "Space Squirrel", "Red Panda"}, function(items) getgenv().ZedHubConfig.FallMarketBuy.FallPets.Items = items end)
-CreateSelectedDropdown(SecFallShop, "Select Fall Market Cosmetic Shop", {"Fall Leaf Chair", "Fall Crate", "Maple Flag", "Maple Wreath", "Fall Haybale", "Pile Of Leaves", "Flying Kit", "Autumn Crate", "Fall Mountain"}, function(items) getgenv().ZedHubConfig.FallMarketBuy.FallCrate.Items = items end)
-CreateSelectedDropdown(SecFallShop, "Select Fall Market Seed Shop", {"Turnip", "Parsley", "Autumn Seed Pack", "Meyer Lemon", "Carnival Pumpkin", "Golden Peach", "Kniphofia", "Maple Resin"}, function(items) getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items = items end)
-CreateSelectedDropdown(SecFallShop, "Select Fall Market Gear Shop", {"Firefly Jar", "Sky Lantern", "Maple Leaf Kite", "Maple Blower", "Maple Syrup", "Maple Sprinkler", "Bonfire", "Harvest Basket", "Acorn Lollipop", "Golden Acorn"}, function(items) getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items = items end)
-CreateActionToggle(SecFallShop, "Auto Buy Fall Shop", function(state) getgenv().ZedHubConfig.FallMarketBuy.Active = state end)
+local SecAnubisShop = CreateAccordionSection(TabEvent, "ANUBIS SHOP")
+CreateSingleDropdown(SecAnubisShop, "Select Anubis Shop Item", {
+    "Anubis Egg", "Anubis Crate", "Anubis Seed", "Anubis Gear",
+    "Sun Scarab", "Desert Relic", "Golden Jackal", "Sandstorm Totem"
+}, function(selectedItem)
+    getgenv().ZedHubConfig.AnubisShopBuy.SelectedItem = selectedItem
+    enabled["Anubis Shop Item"] = selectedItem
+end, "Anubis_Shop")
+CreateActionToggle(SecAnubisShop, "Auto Buy Anubis Shop", function(state)
+    getgenv().ZedHubConfig.AnubisShopBuy.Active = state
+end)
 
 local SecShadyScarecrown = CreateAccordionSection(TabEvent, "SHADY SCARECROW")
 CreateSelectedDropdown(SecShadyScarecrown, "Selected Seed", {"All Seed", "Gold Egg Seed"}, function(items)
@@ -1002,7 +1256,7 @@ Instance.new("UICorner", ClickBtn).CornerRadius = UDim.new(0, 4)
 
 
 -- =========================================================================
--- BACKEND LOOP (AUTO BUY + Fn14 INTEGRATED LOGIC)
+-- BACKEND LOOP (AUTO BUY + ANUBIS EVENT + Fn14 INTEGRATED LOGIC)
 -- =========================================================================
 local Fn14 = function(optionName, callback)
     task.spawn(function()
@@ -1031,11 +1285,16 @@ Fn14("Auto Sell", function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
--- Loop Auto Buy Shop
+-- Loop Auto Buy Shop & Anubis Event
 task.spawn(function()
     while task.wait(0.5) do
         pcall(function()
             local getStock = shop.GetStockGeneric or function(container, mode, item) return item end
+
+            if getgenv().ZedHubConfig.AnubisShopBuy.Active and getgenv().ZedHubConfig.AnubisShopBuy.SelectedItem then
+                TriggerAnubisBuy(getgenv().ZedHubConfig.AnubisShopBuy.SelectedItem)
+                task.wait(0.4)
+            end
 
             if getgenv().ZedHubConfig.FallMarketBuy.Active then
                 for _, v_6 in ipairs(getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items) do
@@ -1159,4 +1418,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Anti-Hold Auto Sell & Fn14 Loaded Successfully!")
+print("ZedHub Anubis Shop & Anti-Hold Auto Sell Loaded Successfully!")
