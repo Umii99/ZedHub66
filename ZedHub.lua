@@ -190,6 +190,11 @@ local function IsBlockedShopLabel(clean, isAnubisScan, isSeedScan)
         return true
     end
 
+    if lower:find("odds", 1, true) or lower:find("chance", 1, true) or lower:find("%", 1, true)
+        or clean:match("^%d+%.?%d*%s*%%$") or lower:match("^1%s*in%s*%d+$") then
+        return true
+    end
+
     if isSeedScan and (
         lower == "new deal in" or lower == "best deal" or lower == "new deal" or lower == "deal"
         or lower:find("new deal in", 1, true) or lower:find("best deal", 1, true)
@@ -198,28 +203,36 @@ local function IsBlockedShopLabel(clean, isAnubisScan, isSeedScan)
         return true
     end
 
-    if lower == "frame" or lower == "frames" or lower == "itemframe" or lower == "item frame"
-        or lower == "daily reward" or lower == "free reward" or lower == "reward" or lower == "rewards"
-        or lower == "gift" or lower == "gifts" or lower == "limited" or lower == "limited!"
-        or lower == "to unlock..." or lower == "to unlock" or lower == "unlock" or lower == "locked"
-        or lower == "new" or lower == "sold out" or lower == "out of stock" or lower == "no stock"
-        or lower == "buy" or lower == "purchase" or lower == "equip" or lower == "equipped"
-        or lower == "common" or lower == "uncommon" or lower == "rare" or lower == "epic"
-        or lower == "legendary" or lower == "mythical" or lower == "mythic" or lower == "divine"
-        or lower == "prismatic" or lower == "transcendent" or lower == "secret"
-        or lower:find("to unlock", 1, true) or lower:find("unlock", 1, true)
-        or lower:find("limited", 1, true) or lower:find("gift", 1, true)
-        or lower:find("stock", 1, true) or lower:find("...", 1, true)
+    local blockedWords = {
+        "frame", "frames", "itemframe", "item frame",
+        "daily reward", "free reward", "claim reward", "claim",
+        "reward", "rewards", "ad reward", "infiniti", "infinity",
+        "name watch", "watch", "odds", "chance",
+        "gift", "gifts", "limited", "limited!",
+        "to unlock...", "to unlock", "unlock", "locked",
+        "new", "sold out", "out of stock", "no stock",
+        "buy", "purchase", "equip", "equipped",
+        "common", "uncommon", "rare", "epic",
+        "legendary", "mythical", "mythic", "divine",
+        "prismatic", "transcendent", "secret"
+    }
+
+    for _, word in ipairs(blockedWords) do
+        if lower == word or lower:find(word, 1, true) then
+            return true
+        end
+    end
+
+    if lower:find("stock", 1, true) or lower:find("...", 1, true)
         or lower:find("padding", 1, true) or lower:find("uipadding", 1, true) or lower:find("uilistlayout", 1, true)
         or lower:find("uigridlayout", 1, true) or lower:find("uistroke", 1, true) or lower:find("uicorner", 1, true)
         or lower:find("uiscale", 1, true) or lower:find("layout", 1, true) or lower:find("grid", 1, true)
         or lower:find("stroke", 1, true) or lower:find("corner", 1, true) or lower:find("scale", 1, true)
-        or lower:find("itemframe", 1, true) or lower:find("item frame", 1, true) or lower:find("daily reward", 1, true)
-        or lower:find("free reward", 1, true) or lower:find("scrolling", 1, true)
-        or lower:find("template", 1, true) or lower:find("sample", 1, true) or lower:find("clone", 1, true)
-        or lower:find("robux", 1, true) or lower:find("timer", 1, true) or lower:find("restock", 1, true)
-        or lower:find("sheckle", 1, true) or lower:find("warning", 1, true) or lower:find("alert", 1, true)
-        or lower:find("container", 1, true) or lower:find("holder", 1, true) or lower:find("divider", 1, true)
+        or lower:find("scrolling", 1, true) or lower:find("template", 1, true) or lower:find("sample", 1, true)
+        or lower:find("clone", 1, true) or lower:find("robux", 1, true) or lower:find("timer", 1, true)
+        or lower:find("restock", 1, true) or lower:find("sheckle", 1, true) or lower:find("warning", 1, true)
+        or lower:find("alert", 1, true) or lower:find("container", 1, true) or lower:find("holder", 1, true)
+        or lower:find("divider", 1, true)
         or (not isAnubisScan and lower:find("coin", 1, true))
         or (lower:find("shop", 1, true) and #clean <= 14) then
         return true
