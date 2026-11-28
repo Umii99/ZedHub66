@@ -241,7 +241,7 @@ local function ScanShopItems(uiFrameName, fallbackItems)
                             local dName = obj.Name:lower()
                             if dName:find("name", 1, true) or dName:find("title", 1, true) or dName:find("item", 1, true)
                                 or dName:find("seed", 1, true) or dName:find("gear", 1, true) or dName:find("egg", 1, true)
-                                or dName:find("label", 1, true) or obj.Parent:IsA("GuiObject") then
+                                or dName:find("label", 1, true) or (obj.Parent and obj.Parent:IsA("GuiObject")) then
                                 addItem(obj.Text)
                             end
                         end
@@ -642,18 +642,26 @@ local Sidebar = Instance.new("ScrollingFrame", Body)
 Sidebar.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
 Sidebar.BackgroundTransparency = 0.5
 Sidebar.BorderSizePixel = 0
-Sidebar.Size = UDim2.new(0, 125, 1, 0)
+Sidebar.Position = UDim2.new(0, 0, 0, 0)
+Sidebar.Size = UDim2.new(0, 125, 1, -48)
 Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
 Sidebar.ScrollBarThickness = 2
 Sidebar.ZIndex = 4
+
 local SBLayout = Instance.new("UIListLayout", Sidebar)
 SBLayout.SortOrder = Enum.SortOrder.LayoutOrder
-SBLayout.Padding = UDim.new(0, 3)
+SBLayout.Padding = UDim.new(0, 4)
 
-local UserBox = Instance.new("Frame", Sidebar)
+local SBPadding = Instance.new("UIPadding", Sidebar)
+SBPadding.PaddingTop = UDim.new(0, 4)
+SBPadding.PaddingLeft = UDim.new(0, 3)
+SBPadding.PaddingRight = UDim.new(0, 3)
+
+local UserBox = Instance.new("Frame", Body)
 UserBox.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
-UserBox.Size = UDim2.new(1, -6, 0, 42)
-UserBox.Position = UDim2.new(0, 3, 0, 210)
+UserBox.Size = UDim2.new(0, 119, 0, 42)
+UserBox.Position = UDim2.new(0, 3, 1, -45)
 UserBox.ZIndex = 5
 Instance.new("UICorner", UserBox).CornerRadius = UDim.new(0, 5)
 
@@ -680,14 +688,20 @@ ContentHolder.Position = UDim2.new(0, 130, 0, 0)
 ContentHolder.Size = UDim2.new(1, -130, 1, 0)
 ContentHolder.ZIndex = 4
 
+local allTabButtons = {}
+local allTabPages = {}
+
 local function CreateTab(tabName)
     local Page = Instance.new("ScrollingFrame", ContentHolder)
     Page.Name = tabName .. "Page"
     Page.BackgroundTransparency = 1
-    Page.Size = UDim2.new(1, -8, 1, 0)
-    Page.CanvasSize = UDim2.new(0, 0, 0, 2500)
+    Page.Position = UDim2.new(0, 0, 0, 4)
+    Page.Size = UDim2.new(1, -8, 1, -4)
+    Page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
     Page.ScrollBarThickness = 3
     Page.Visible = false
+    Page.ZIndex = 5
 
     local PLayout = Instance.new("UIListLayout", Page)
     PLayout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -695,32 +709,33 @@ local function CreateTab(tabName)
 
     local TabBtn = Instance.new("TextButton", Sidebar)
     TabBtn.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
-    TabBtn.BackgroundTransparency = 0.6
-    TabBtn.Size = UDim2.new(1, -6, 0, 32)
+    TabBtn.BackgroundTransparency = 0.5
+    TabBtn.Size = UDim2.new(1, 0, 0, 32)
     TabBtn.Font = Enum.Font.GothamBold
-    TabBtn.Text = "    " .. tabName
-    TabBtn.TextColor3 = Color3.fromRGB(160, 175, 200)
-    TabBtn.TextSize = 14
+    TabBtn.Text = "  " .. tabName
+    TabBtn.TextColor3 = Color3.fromRGB(203, 213, 225)
+    TabBtn.TextSize = 13
     TabBtn.TextXAlignment = Enum.TextXAlignment.Left
+    TabBtn.ZIndex = 5
     Instance.new("UICorner", TabBtn).CornerRadius = UDim.new(0, 5)
 
     local TabStroke = Instance.new("UIStroke", TabBtn)
     TabStroke.Color = Color3.fromRGB(59, 130, 246)
     TabStroke.Transparency = 1
 
+    table.insert(allTabButtons, {Btn = TabBtn, Stroke = TabStroke, Page = Page})
+    table.insert(allTabPages, Page)
+
     TabBtn.MouseButton1Click:Connect(function()
-        for _, child in pairs(Sidebar:GetChildren()) do
-            if child:IsA("TextButton") then
-                child.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
-                child.BackgroundTransparency = 0.6
-                child.TextColor3 = Color3.fromRGB(160, 175, 200)
-                local stroke = child:FindFirstChildOfClass("UIStroke")
-                if stroke then stroke.Transparency = 1 end
-            end
+        for _, entry in ipairs(allTabButtons) do
+            entry.Btn.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+            entry.Btn.BackgroundTransparency = 0.5
+            entry.Btn.TextColor3 = Color3.fromRGB(203, 213, 225)
+            entry.Stroke.Transparency = 1
         end
 
-        for _, p in pairs(ContentHolder:GetChildren()) do
-            if p:IsA("ScrollingFrame") then p.Visible = false end
+        for _, p in ipairs(allTabPages) do
+            p.Visible = false
         end
 
         Page.Visible = true
@@ -730,7 +745,7 @@ local function CreateTab(tabName)
         TabStroke.Transparency = 0
     end)
 
-    if #ContentHolder:GetChildren() == 1 then
+    if #allTabPages == 1 then
         Page.Visible = true
         TabBtn.BackgroundColor3 = Color3.fromRGB(30, 58, 138)
         TabBtn.BackgroundTransparency = 0.2
@@ -753,6 +768,7 @@ local function CreateAccordionSection(parent, titleText)
     sec.BackgroundTransparency = 0.3
     sec.Size = UDim2.new(1, 0, 0, 0)
     sec.AutomaticSize = Enum.AutomaticSize.Y
+    sec.ZIndex = 6
     Instance.new("UICorner", sec).CornerRadius = UDim.new(0, 5)
     
     local stroke = Instance.new("UIStroke", sec)
@@ -771,6 +787,7 @@ local function CreateAccordionSection(parent, titleText)
     headerBtn.TextColor3 = Color3.fromRGB(147, 197, 253)
     headerBtn.TextSize = 15
     headerBtn.TextXAlignment = Enum.TextXAlignment.Left
+    headerBtn.ZIndex = 7
 
     local chevron = Instance.new("TextLabel", headerBtn)
     chevron.BackgroundTransparency = 1
@@ -780,12 +797,14 @@ local function CreateAccordionSection(parent, titleText)
     chevron.Text = "▲"
     chevron.TextColor3 = Color3.fromRGB(147, 197, 253)
     chevron.TextSize = 12
+    chevron.ZIndex = 7
 
     local container = Instance.new("Frame", sec)
     container.BackgroundTransparency = 1
     container.Size = UDim2.new(1, 0, 0, 0)
     container.AutomaticSize = Enum.AutomaticSize.Y
     container.ClipsDescendants = true
+    container.ZIndex = 6
 
     local containerLayout = Instance.new("UIListLayout", container)
     containerLayout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -817,12 +836,14 @@ local function CreateToggle(parentSec, text, callback)
     row.TextColor3 = Color3.fromRGB(255, 255, 255)
     row.TextSize = 13.5
     row.TextXAlignment = Enum.TextXAlignment.Left
+    row.ZIndex = 7
     Instance.new("UICorner", row).CornerRadius = UDim.new(0, 4)
 
     local pill = Instance.new("Frame", row)
     pill.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
     pill.Position = UDim2.new(1, -42, 0.5, -8)
     pill.Size = UDim2.new(0, 36, 0, 16)
+    pill.ZIndex = 8
     local pillCorner = Instance.new("UICorner", pill)
     pillCorner.CornerRadius = UDim.new(1, 0)
 
@@ -830,6 +851,7 @@ local function CreateToggle(parentSec, text, callback)
     knob.BackgroundColor3 = Color3.fromRGB(148, 163, 184)
     knob.Position = UDim2.new(0, 2, 0.5, -6)
     knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.ZIndex = 9
     local knobCorner = Instance.new("UICorner", knob)
     knobCorner.CornerRadius = UDim.new(1, 0)
 
@@ -855,6 +877,7 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
     dropFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
     dropFrame.BackgroundTransparency = 0.5
     dropFrame.Size = UDim2.new(1, 0, 0, 32)
+    dropFrame.ZIndex = 7
     Instance.new("UICorner", dropFrame).CornerRadius = UDim.new(0, 4)
 
     local dropBtn = Instance.new("TextButton", dropFrame)
@@ -866,6 +889,7 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
     dropBtn.TextColor3 = Color3.fromRGB(147, 197, 253)
     dropBtn.TextSize = 14.5
     dropBtn.TextXAlignment = Enum.TextXAlignment.Left
+    dropBtn.ZIndex = 8
     Instance.new("UICorner", dropBtn).CornerRadius = UDim.new(0, 4)
 
     local summaryLabel = Instance.new("TextLabel", dropBtn)
@@ -877,6 +901,7 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
     summaryLabel.TextColor3 = Color3.fromRGB(96, 165, 250)
     summaryLabel.TextSize = 13.5
     summaryLabel.TextXAlignment = Enum.TextXAlignment.Right
+    summaryLabel.ZIndex = 9
 
     local dropArrow = Instance.new("TextLabel", dropBtn)
     dropArrow.BackgroundTransparency = 1
@@ -886,6 +911,7 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
     dropArrow.Text = "▼"
     dropArrow.TextColor3 = Color3.fromRGB(147, 197, 253)
     dropArrow.TextSize = 11
+    dropArrow.ZIndex = 9
 
     local popupOverlay = Instance.new("Frame", ScreenGui)
     popupOverlay.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
@@ -1047,19 +1073,6 @@ local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChan
         dropArrow.Text = isListOpen and "▲" or "▼"
     end)
 
-    MainFrame.InputBegan:Connect(function(input)
-        if isListOpen and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-            task.delay(0.05, function()
-                if isListOpen then
-                    isListOpen = false
-                    popupOverlay.Visible = false
-                    dropArrow.Text = "▼"
-                    searchBox.Text = ""
-                end
-            end)
-        end
-    end)
-
     return dropFrame, refreshScan
 end
 
@@ -1068,6 +1081,7 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     dropFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
     dropFrame.BackgroundTransparency = 0.5
     dropFrame.Size = UDim2.new(1, 0, 0, 32)
+    dropFrame.ZIndex = 7
     Instance.new("UICorner", dropFrame).CornerRadius = UDim.new(0, 4)
 
     local dropBtn = Instance.new("TextButton", dropFrame)
@@ -1079,6 +1093,7 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     dropBtn.TextColor3 = Color3.fromRGB(147, 197, 253)
     dropBtn.TextSize = 14.5
     dropBtn.TextXAlignment = Enum.TextXAlignment.Left
+    dropBtn.ZIndex = 8
     Instance.new("UICorner", dropBtn).CornerRadius = UDim.new(0, 4)
 
     local summaryLabel = Instance.new("TextLabel", dropBtn)
@@ -1090,6 +1105,7 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     summaryLabel.TextColor3 = Color3.fromRGB(96, 165, 250)
     summaryLabel.TextSize = 13.5
     summaryLabel.TextXAlignment = Enum.TextXAlignment.Right
+    summaryLabel.ZIndex = 9
 
     local dropArrow = Instance.new("TextLabel", dropBtn)
     dropArrow.BackgroundTransparency = 1
@@ -1099,6 +1115,7 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     dropArrow.Text = "▼"
     dropArrow.TextColor3 = Color3.fromRGB(147, 197, 253)
     dropArrow.TextSize = 11
+    dropArrow.ZIndex = 9
 
     local popupOverlay = Instance.new("Frame", ScreenGui)
     popupOverlay.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
@@ -1265,19 +1282,6 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
         dropArrow.Text = isListOpen and "▲" or "▼"
     end)
 
-    MainFrame.InputBegan:Connect(function(input)
-        if isListOpen and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-            task.delay(0.05, function()
-                if isListOpen then
-                    isListOpen = false
-                    popupOverlay.Visible = false
-                    dropArrow.Text = "▼"
-                    searchBox.Text = ""
-                end
-            end)
-        end
-    end)
-
     return dropFrame, refreshScan
 end
 
@@ -1292,12 +1296,14 @@ local function CreateActionToggle(parentSec, text, callback)
     row.TextColor3 = Color3.fromRGB(255, 255, 255)
     row.TextSize = 13.5
     row.TextXAlignment = Enum.TextXAlignment.Left
+    row.ZIndex = 7
     Instance.new("UICorner", row).CornerRadius = UDim.new(0, 4)
 
     local pill = Instance.new("Frame", row)
     pill.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
     pill.Position = UDim2.new(1, -42, 0.5, -8)
     pill.Size = UDim2.new(0, 36, 0, 16)
+    pill.ZIndex = 8
     local pillCorner = Instance.new("UICorner", pill)
     pillCorner.CornerRadius = UDim.new(1, 0)
 
@@ -1305,6 +1311,7 @@ local function CreateActionToggle(parentSec, text, callback)
     knob.BackgroundColor3 = Color3.fromRGB(148, 163, 184)
     knob.Position = UDim2.new(0, 2, 0.5, -6)
     knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.ZIndex = 9
     local knobCorner = Instance.new("UICorner", knob)
     knobCorner.CornerRadius = UDim.new(1, 0)
 
