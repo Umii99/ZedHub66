@@ -1,5 +1,5 @@
 --[[
-    ZEDHUB - MIDNIGHT SLATE & NEON BLUE (ANUBIS COIN SHOP POP-UP MANUAL + SCAN SHOP AKTIF)
+    ZEDHUB - MIDNIGHT SLATE & NEON BLUE (ANUBIS COIN MULTI-SELECT + CLEAN 3 SHOP SCAN)
 ]]
 
 local Players = game:GetService("Players")
@@ -23,7 +23,7 @@ if PlayerGui:FindFirstChild("ZedHubStrictUI") then
 end
 
 -- =========================================================================
--- RESET & CONFIGURATION STATE (BERSIHKAN SISA LIST / CONFIG LAMA)
+-- RESET & CONFIGURATION STATE
 -- =========================================================================
 getgenv().ZedHubConfig = {
     AutoCollect = false,
@@ -41,7 +41,7 @@ getgenv().ZedHubConfig = {
 
     AnubisCoinBuy = {
         Active = false,
-        SelectedItem = nil,
+        SelectedItems = {},
         SubmitAllHieroglyphic = false
     },
     
@@ -61,7 +61,7 @@ getgenv().ZedHubConfig = {
 }
 
 local enabled = {
-    ["AnubisCoin"] = nil,
+    ["AnubisCoin"] = {},
     ["Submit All Hieroglyphic Fruit"] = false,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
@@ -78,12 +78,11 @@ local enabled = {
 
 local AnubisCoinShopState = {
     Active = false,
-    SelectedItem = nil,
+    SelectedItems = {},
     SubmitAllHieroglyphic = false
 }
 
 local AnubisCoinShopItems = {
-    "Infinity",
     "Wraproot",
     "Hieroglyph Carpet",
     "Anubis Seed Pack",
@@ -98,7 +97,7 @@ local AnubisCoinShopItems = {
 }
 
 -- =========================================================================
--- HELPER & SCANNER (ANTI DUPLIKAT + BLOKIR PADDING / DEAL / REWARD / FRAME)
+-- HELPER & SCANNER (FILTER BERSIH DARI GIFT / STOCK / UNLOCK / LIMITED)
 -- =========================================================================
 local function StipFlavourText(arg)
     if arg and arg ~= "" then
@@ -113,6 +112,12 @@ local function CanonicalItemKey(str)
     s = s:gsub("[^%w%s]", " ")
     s = s:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
     return s:gsub("%s+", "")
+end
+
+local function StripSuffixKey(str)
+    local k = CanonicalItemKey(str)
+    k = k:gsub("seed$", "")
+    return k
 end
 
 local function IsBlockedShopLabel(clean, isAnubisScan, isSeedScan)
@@ -131,9 +136,16 @@ local function IsBlockedShopLabel(clean, isAnubisScan, isSeedScan)
 
     if lower == "frame" or lower == "frames" or lower == "itemframe" or lower == "item frame"
         or lower == "daily reward" or lower == "free reward" or lower == "reward" or lower == "rewards"
+        or lower == "gift" or lower == "gifts" or lower == "limited" or lower == "limited!"
+        or lower == "to unlock..." or lower == "to unlock" or lower == "unlock" or lower == "locked"
+        or lower == "new" or lower == "sold out" or lower == "out of stock" or lower == "no stock"
+        or lower == "buy" or lower == "purchase" or lower == "equip" or lower == "equipped"
         or lower == "common" or lower == "uncommon" or lower == "rare" or lower == "epic"
         or lower == "legendary" or lower == "mythical" or lower == "mythic" or lower == "divine"
         or lower == "prismatic" or lower == "transcendent" or lower == "secret"
+        or lower:find("to unlock", 1, true) or lower:find("unlock", 1, true)
+        or lower:find("limited", 1, true) or lower:find("gift", 1, true)
+        or lower:find("stock", 1, true) or lower:find("...", 1, true)
         or lower:find("padding", 1, true) or lower:find("uipadding", 1, true) or lower:find("uilistlayout", 1, true)
         or lower:find("uigridlayout", 1, true) or lower:find("uistroke", 1, true) or lower:find("uicorner", 1, true)
         or lower:find("uiscale", 1, true) or lower:find("layout", 1, true) or lower:find("grid", 1, true)
@@ -149,7 +161,7 @@ local function IsBlockedShopLabel(clean, isAnubisScan, isSeedScan)
         return true
     end
 
-    if clean:match("^[%$%d%,%.%s]+$") or clean:match("^x%d+$") then
+    if clean:match("^[%$%d%,%.%s]+$") or clean:match("^[xX]%d+$") or clean:match("^[xX]%d+%s+.*$") then
         return true
     end
 
@@ -236,12 +248,19 @@ local function ScanShopItems(uiFrameName, fallbackItems)
                         addItem(attrName)
                     end
 
-                    if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+                    if obj:IsA("TextLabel") then
                         if obj.Text ~= "" and obj.TextTransparency < 0.9 then
                             local dName = obj.Name:lower()
-                            if dName:find("name", 1, true) or dName:find("title", 1, true) or dName:find("item", 1, true)
-                                or dName:find("seed", 1, true) or dName:find("gear", 1, true) or dName:find("egg", 1, true)
-                                or dName:find("label", 1, true) or (obj.Parent and obj.Parent:IsA("GuiObject")) then
+                            if not dName:find("price", 1, true) and not dName:find("cost", 1, true)
+                                and not dName:find("stock", 1, true) and not dName:find("qty", 1, true)
+                                and not dName:find("amount", 1, true) and not dName:find("unlock", 1, true) then
+                                addItem(obj.Text)
+                            end
+                        end
+                    elseif obj:IsA("TextButton") then
+                        if obj.Text ~= "" and obj.TextTransparency < 0.9 then
+                            local dName = obj.Name:lower()
+                            if dName:find("name", 1, true) or dName:find("title", 1, true) or dName:find("item", 1, true) then
                                 addItem(obj.Text)
                             end
                         end
@@ -266,7 +285,7 @@ local function TriggerAnubisBuy(itemName)
     if not itemName or itemName == "" then return end
 
     pcall(function()
-        local buyRemote = gameEvents:FindFirstChild("BuyEventShopStock")
+        local buyRemote = gameEvents:FindFirstChild("BuyEventShopStock", true)
         if buyRemote and buyRemote:IsA("RemoteEvent") then
             buyRemote:FireServer(itemName, "Anubis Coin Shop")
             return
@@ -872,208 +891,22 @@ local function CreateToggle(parentSec, text, callback)
     return row
 end
 
-local function CreateSingleDropdown(parentSec, titleText, itemsTable, onItemChanged, shopGuiName)
-    local dropFrame = Instance.new("Frame", parentSec)
-    dropFrame.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
-    dropFrame.BackgroundTransparency = 0.5
-    dropFrame.Size = UDim2.new(1, 0, 0, 32)
-    dropFrame.ZIndex = 7
-    Instance.new("UICorner", dropFrame).CornerRadius = UDim.new(0, 4)
+local activePopups = {}
 
-    local dropBtn = Instance.new("TextButton", dropFrame)
-    dropBtn.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
-    dropBtn.BackgroundTransparency = 0.4
-    dropBtn.Size = UDim2.new(1, 0, 1, 0)
-    dropBtn.Font = Enum.Font.GothamBold
-    dropBtn.Text = "  📂 " .. titleText
-    dropBtn.TextColor3 = Color3.fromRGB(147, 197, 253)
-    dropBtn.TextSize = 14.5
-    dropBtn.TextXAlignment = Enum.TextXAlignment.Left
-    dropBtn.ZIndex = 8
-    Instance.new("UICorner", dropBtn).CornerRadius = UDim.new(0, 4)
+local function IsPointInGui(guiObj, pos)
+    if not guiObj or not guiObj.Visible then return false end
+    local absPos = guiObj.AbsolutePosition
+    local absSize = guiObj.AbsoluteSize
+    return pos.X >= absPos.X and pos.X <= (absPos.X + absSize.X)
+       and pos.Y >= absPos.Y and pos.Y <= (absPos.Y + absSize.Y)
+end
 
-    local summaryLabel = Instance.new("TextLabel", dropBtn)
-    summaryLabel.BackgroundTransparency = 1
-    summaryLabel.Position = UDim2.new(1, -230, 0, 0)
-    summaryLabel.Size = UDim2.new(0, 210, 1, 0)
-    summaryLabel.Font = Enum.Font.GothamBold
-    summaryLabel.Text = "[None]"
-    summaryLabel.TextColor3 = Color3.fromRGB(96, 165, 250)
-    summaryLabel.TextSize = 13.5
-    summaryLabel.TextXAlignment = Enum.TextXAlignment.Right
-    summaryLabel.ZIndex = 9
-
-    local dropArrow = Instance.new("TextLabel", dropBtn)
-    dropArrow.BackgroundTransparency = 1
-    dropArrow.Position = UDim2.new(1, -20, 0, 0)
-    dropArrow.Size = UDim2.new(0, 15, 1, 0)
-    dropArrow.Font = Enum.Font.GothamBold
-    dropArrow.Text = "▼"
-    dropArrow.TextColor3 = Color3.fromRGB(147, 197, 253)
-    dropArrow.TextSize = 11
-    dropArrow.ZIndex = 9
-
-    local popupOverlay = Instance.new("Frame", ScreenGui)
-    popupOverlay.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
-    popupOverlay.BackgroundTransparency = 0.05
-    popupOverlay.Size = UDim2.new(0, 285, 0, 275)
-    popupOverlay.AnchorPoint = Vector2.new(0.5, 0.5)
-    popupOverlay.Position = UDim2.new(0.69, 0, 0.55, 0)
-    popupOverlay.Visible = false
-    popupOverlay.ZIndex = 10
-    Instance.new("UICorner", popupOverlay).CornerRadius = UDim.new(0, 8)
-
-    local popupStroke = Instance.new("UIStroke", popupOverlay)
-    popupStroke.Color = Color3.fromRGB(59, 130, 246)
-    popupStroke.Thickness = 1.5
-
-    local popupHeader = Instance.new("Frame", popupOverlay)
-    popupHeader.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
-    popupHeader.Size = UDim2.new(1, 0, 0, 32)
-    popupHeader.ZIndex = 11
-    Instance.new("UICorner", popupHeader).CornerRadius = UDim.new(0, 8)
-
-    local popupTitle = Instance.new("TextLabel", popupHeader)
-    popupTitle.BackgroundTransparency = 1
-    popupTitle.Position = UDim2.new(0, 12, 0, 0)
-    popupTitle.Size = UDim2.new(1, -20, 1, 0)
-    popupTitle.Font = Enum.Font.GothamBold
-    popupTitle.Text = "⚙️ " .. titleText
-    popupTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-    popupTitle.TextSize = 13.5
-    popupTitle.TextXAlignment = Enum.TextXAlignment.Left
-    popupTitle.ZIndex = 12
-
-    local popupBody = Instance.new("Frame", popupOverlay)
-    popupBody.BackgroundTransparency = 1
-    popupBody.Position = UDim2.new(0, 0, 0, 34)
-    popupBody.Size = UDim2.new(1, 0, 1, -34)
-    popupBody.ZIndex = 11
-
-    local pbLayout = Instance.new("UIListLayout", popupBody)
-    pbLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    pbLayout.Padding = UDim.new(0, 5)
-
-    local pbPadding = Instance.new("UIPadding", popupBody)
-    pbPadding.PaddingTop = UDim.new(0, 4)
-    pbPadding.PaddingLeft = UDim.new(0, 8)
-    pbPadding.PaddingRight = UDim.new(0, 8)
-    pbPadding.PaddingBottom = UDim.new(0, 8)
-
-    local searchBox = Instance.new("TextBox", popupBody)
-    searchBox.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
-    searchBox.BackgroundTransparency = 0.3
-    searchBox.Size = UDim2.new(1, 0, 0, 28)
-    searchBox.Font = Enum.Font.Gotham
-    searchBox.PlaceholderText = "🔍 Search item..."
-    searchBox.Text = ""
-    searchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-    searchBox.PlaceholderColor3 = Color3.fromRGB(160, 185, 220)
-    searchBox.TextSize = 13
-    searchBox.ZIndex = 12
-    Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 4)
-
-    local listContainer = Instance.new("ScrollingFrame", popupBody)
-    listContainer.BackgroundTransparency = 1
-    listContainer.Size = UDim2.new(1, 0, 0, 185)
-    listContainer.CanvasSize = UDim2.new(0, 0, 0, (#itemsTable * 32) + 10)
-    listContainer.ScrollBarThickness = 3
-    listContainer.ZIndex = 12
-
-    local listLayout = Instance.new("UIListLayout", listContainer)
-    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    listLayout.Padding = UDim.new(0, 4)
-
-    local selectedSingle = nil
-    local itemRows = {}
-    local currentItems = {}
-
-    local function updateSummary()
-        summaryLabel.Text = selectedSingle and ("[" .. selectedSingle .. "]") or "[None]"
-    end
-
-    local function applyFilter()
-        local query = searchBox.Text:lower()
-        local visibleCount = 0
-        for _, rowData in ipairs(itemRows) do
-            if query == "" or string.find(rowData.Name:lower(), query, 1, true) then
-                rowData.Btn.Visible = true
-                visibleCount = visibleCount + 1
-            else
-                rowData.Btn.Visible = false
-            end
+local function CloseAllPopupsExcept(exceptEntry)
+    for _, entry in ipairs(activePopups) do
+        if entry ~= exceptEntry and entry.IsOpen() then
+            entry.Close()
         end
-        listContainer.CanvasSize = UDim2.new(0, 0, 0, (visibleCount * 32) + 10)
     end
-
-    local function rebuildList(sourceList)
-        currentItems = sourceList or {}
-        for _, child in ipairs(listContainer:GetChildren()) do
-            if child:IsA("TextButton") then
-                child:Destroy()
-            end
-        end
-        table.clear(itemRows)
-
-        for _, itemName in ipairs(currentItems) do
-            local isSelected = (selectedSingle == itemName)
-
-            local itemRow = Instance.new("TextButton", listContainer)
-            itemRow.BackgroundColor3 = isSelected and Color3.fromRGB(59, 130, 246) or Color3.fromRGB(30, 41, 59)
-            itemRow.BackgroundTransparency = isSelected and 0.1 or 0.4
-            itemRow.Size = UDim2.new(1, 0, 0, 28)
-            itemRow.AutoButtonColor = false
-            itemRow.Font = Enum.Font.GothamBold
-            itemRow.Text = "    " .. itemName
-            itemRow.TextColor3 = Color3.fromRGB(255, 255, 255)
-            itemRow.TextSize = 14.5
-            itemRow.TextXAlignment = Enum.TextXAlignment.Left
-            itemRow.ZIndex = 13
-            Instance.new("UICorner", itemRow).CornerRadius = UDim.new(0, 3)
-
-            table.insert(itemRows, {Btn = itemRow, Name = itemName})
-
-            itemRow.MouseButton1Click:Connect(function()
-                if selectedSingle == itemName then
-                    selectedSingle = nil
-                else
-                    selectedSingle = itemName
-                end
-
-                for _, r in ipairs(itemRows) do
-                    local activeRow = (selectedSingle == r.Name)
-                    r.Btn.BackgroundColor3 = activeRow and Color3.fromRGB(59, 130, 246) or Color3.fromRGB(30, 41, 59)
-                    r.Btn.BackgroundTransparency = activeRow and 0.1 or 0.4
-                end
-
-                updateSummary()
-                if onItemChanged then onItemChanged(selectedSingle) end
-            end)
-        end
-
-        applyFilter()
-    end
-
-    local function refreshScan()
-        local scanned = shopGuiName and ScanShopItems(shopGuiName, itemsTable) or itemsTable
-        rebuildList(scanned)
-        return scanned
-    end
-
-    refreshScan()
-    searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
-
-    local isListOpen = false
-    dropBtn.MouseButton1Click:Connect(function()
-        isListOpen = not isListOpen
-        if isListOpen and shopGuiName then
-            refreshScan()
-        end
-        popupOverlay.Visible = isListOpen
-        dropArrow.Text = isListOpen and "▲" or "▼"
-    end)
-
-    return dropFrame, refreshScan
 end
 
 local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsChanged, shopGuiName)
@@ -1273,13 +1106,34 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
 
     local isListOpen = false
+    local popupEntry
+    popupEntry = {
+        Overlay = popupOverlay,
+        Trigger = dropBtn,
+        IsOpen = function()
+            return isListOpen
+        end,
+        Close = function()
+            isListOpen = false
+            popupOverlay.Visible = false
+            dropArrow.Text = "▼"
+            searchBox.Text = ""
+        end
+    }
+    table.insert(activePopups, popupEntry)
+
     dropBtn.MouseButton1Click:Connect(function()
-        isListOpen = not isListOpen
+        local nextState = not isListOpen
+        CloseAllPopupsExcept(popupEntry)
+        isListOpen = nextState
         if isListOpen and shopGuiName then
             refreshScan()
         end
         popupOverlay.Visible = isListOpen
         dropArrow.Text = isListOpen and "▲" or "▼"
+        if not isListOpen then
+            searchBox.Text = ""
+        end
     end)
 
     return dropFrame, refreshScan
@@ -1340,12 +1194,12 @@ CreateToggle(SecFallHarvest, "Required Collection Plant", function(state)
 end)
 CreateToggle(SecFallHarvest, "Required Submit Plant", function(state) getgenv().ZedHubConfig.AutoSubmit = state end)
 
--- === ANUBIS COIN SHOP (POP-UP MANUAL TANPA SCAN UI + INFINITY) ===
+-- === ANUBIS COIN SHOP (MULTI-SELECT BEBERAPA ITEM, TANPA INFINITY) ===
 local SecAnubisCoinShop = CreateAccordionSection(TabEvent, "Anubis Coin Shop")
-CreateSingleDropdown(SecAnubisCoinShop, "Anubis Coin Shop", AnubisCoinShopItems, function(selectedItem)
-    AnubisCoinShopState.SelectedItem = selectedItem
-    getgenv().ZedHubConfig.AnubisCoinBuy.SelectedItem = selectedItem
-    enabled["AnubisCoin"] = selectedItem
+CreateSelectedDropdown(SecAnubisCoinShop, "Anubis Coin Shop", AnubisCoinShopItems, function(selectedItems)
+    AnubisCoinShopState.SelectedItems = selectedItems
+    getgenv().ZedHubConfig.AnubisCoinBuy.SelectedItems = selectedItems
+    enabled["AnubisCoin"] = selectedItems
 end)
 CreateActionToggle(SecAnubisCoinShop, "Auto Buy Anubis Coin Shop", function(state)
     AnubisCoinShopState.Active = state
@@ -1366,7 +1220,7 @@ CreateToggle(SecShadyScarecrown, "Give A Seed On/Off", function(state) getgenv()
 local SecAutoAcorn = CreateAccordionSection(TabEvent, "AUTO ACORN")
 CreateToggle(SecAutoAcorn, "Auto Shovel Acorn On/Off", function(state) getgenv().ZedHubConfig.AutoShovel = state end)
 
--- === 3 SHOP: SEED, EGG, GEAR (SCAN AKTIF UNTUK AUTO BUY & AUTO BUY ALL) ===
+-- === 3 SHOP: SEED, EGG, GEAR (AUTO BUY SELECTED & AUTO BUY ALL) ===
 local SecShopSeed = CreateAccordionSection(TabShop, "SHOP SEED")
 local _, RefreshSeedScan = CreateSelectedDropdown(SecShopSeed, "Shop Seed List", {}, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainSeed.Items = items
@@ -1472,7 +1326,7 @@ Instance.new("UICorner", ClickBtn).CornerRadius = UDim.new(0, 4)
 
 
 -- =========================================================================
--- BACKEND LOOP (ANUBIS COIN SHOP INFINITY + 3 SHOP SCAN AUTO BUY)
+-- BACKEND LOOP (ANUBIS MULTI-SELECT + 3 SHOP SELECTED & BUY ALL)
 -- =========================================================================
 local Fn14 = function(optionName, callback)
     task.spawn(function()
@@ -1540,24 +1394,15 @@ Fn14("Auto Buy Anubis Coin Shop", function()
         return
     end
 
-    local targetItem = AnubisCoinShopState.SelectedItem or enabled["AnubisCoin"]
-    if not targetItem or targetItem == "" then
-        return
-    end
-
-    if targetItem == "Infinity" then
-        for _, itemName in ipairs(AnubisCoinShopItems) do
-            if not AnubisCoinShopState.Active then
-                break
-            end
-            if itemName ~= "Infinity" then
-                TriggerAnubisBuy(itemName)
-                task.wait(0.15)
-            end
+    local selectedList = AnubisCoinShopState.SelectedItems or enabled["AnubisCoin"] or {}
+    for _, itemName in ipairs(selectedList) do
+        if not AnubisCoinShopState.Active then
+            break
         end
-    else
-        TriggerAnubisBuy(targetItem)
-        task.wait(0.25)
+        if itemName and itemName ~= "" then
+            TriggerAnubisBuy(itemName)
+            task.wait(0.2)
+        end
     end
 end)
 
@@ -1583,61 +1428,96 @@ local function ResolveStockArg(scrollFrame, itemName)
         if ok and res ~= nil and res ~= "" then
             return res
         end
+        local stripped = itemName:gsub("%s+[Ss]eed$", "")
+        if stripped ~= itemName then
+            local ok2, res2 = pcall(shop.GetStockGeneric, scrollFrame, "Normal", stripped)
+            if ok2 and res2 ~= nil and res2 ~= "" then
+                return res2
+            end
+        end
     end
     return itemName
 end
 
+local function FindShopRemote(remoteName)
+    local r = gameEvents:FindFirstChild(remoteName, true)
+    if r and r:IsA("RemoteEvent") then
+        return r
+    end
+    local r2 = ReplicatedStorage:FindFirstChild(remoteName, true)
+    if r2 and r2:IsA("RemoteEvent") then
+        return r2
+    end
+    return nil
+end
+
 local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg)
     if not cfg or (not cfg.Active and not cfg.BuyAll) then return end
+
     local _, scrollFrame = GetShopScrollingFrame(guiName)
     local scannedItems = ScanShopItems(guiName, {})
+    local remote = FindShopRemote(remoteName)
+    if not remote then return end
 
     local function fireBuy(itemName)
         if not itemName or itemName == "" then return end
-        local remote = gameEvents:FindFirstChild(remoteName) or ReplicatedStorage:FindFirstChild(remoteName, true)
-        if not remote or not remote:IsA("RemoteEvent") then return end
 
-        local stockVal = ResolveStockArg(scrollFrame, itemName)
-        pcall(function()
-            if passShopArg then
-                remote:FireServer("Shop", stockVal)
-            else
-                remote:FireServer(stockVal)
+        local candidates = {}
+        local seenArgs = {}
+        local function addArg(val)
+            if val ~= nil and tostring(val) ~= "" and not seenArgs[tostring(val)] then
+                seenArgs[tostring(val)] = true
+                table.insert(candidates, val)
             end
-        end)
+        end
 
-        if tostring(stockVal) ~= tostring(itemName) then
+        addArg(ResolveStockArg(scrollFrame, itemName))
+        addArg(itemName)
+        local noSeedSuffix = itemName:gsub("%s+[Ss]eed$", "")
+        if noSeedSuffix ~= itemName then
+            addArg(noSeedSuffix)
+        end
+
+        for _, argVal in ipairs(candidates) do
             pcall(function()
                 if passShopArg then
-                    remote:FireServer("Shop", itemName)
+                    remote:FireServer("Shop", argVal)
                 else
-                    remote:FireServer(itemName)
+                    remote:FireServer(argVal)
                 end
             end)
         end
-        task.wait(0.15)
+        task.wait(0.12)
     end
 
-    if cfg.Active then
-        local selectedMap = {}
+    if cfg.BuyAll then
+        local targetPool = (#scannedItems > 0) and scannedItems or (cfg.Items or {})
+        for _, itemName in ipairs(targetPool) do
+            if not cfg.BuyAll then break end
+            fireBuy(itemName)
+        end
+    elseif cfg.Active then
+        local selectedExact = {}
+        local selectedBase = {}
         for _, chosenName in ipairs(cfg.Items or {}) do
-            selectedMap[CanonicalItemKey(chosenName)] = chosenName
+            selectedExact[CanonicalItemKey(chosenName)] = true
+            selectedBase[StripSuffixKey(chosenName)] = true
         end
 
+        local boughtAny = false
         for _, scannedItem in ipairs(scannedItems) do
-            if selectedMap[CanonicalItemKey(scannedItem)] then
+            if not cfg.Active then break end
+            if selectedExact[CanonicalItemKey(scannedItem)] or selectedBase[StripSuffixKey(scannedItem)] then
                 fireBuy(scannedItem)
+                boughtAny = true
             end
         end
 
-        for _, chosenName in ipairs(cfg.Items or {}) do
-            if #scannedItems == 0 then
+        if not boughtAny then
+            for _, chosenName in ipairs(cfg.Items or {}) do
+                if not cfg.Active then break end
                 fireBuy(chosenName)
             end
-        end
-    elseif cfg.BuyAll then
-        for _, scannedItem in ipairs(scannedItems) do
-            fireBuy(scannedItem)
         end
     end
 end
@@ -1672,8 +1552,23 @@ task.spawn(function()
 end)
 
 -- =========================================================================
--- REAL-TIME FPS COUNTER + RAINBOW SIDE GLOW + WINDOW CONTROLS
+-- POP-UP AUTO CLOSE ON OUTSIDE UI CLICK + FPS + RAINBOW + CONTROLS
 -- =========================================================================
+UserInputService.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        local clickPos = input.Position
+        for _, entry in ipairs(activePopups) do
+            if entry.IsOpen() then
+                local insidePopup = IsPointInGui(entry.Overlay, clickPos)
+                local insideTrigger = IsPointInGui(entry.Trigger, clickPos)
+                if not insidePopup and not insideTrigger then
+                    entry.Close()
+                end
+            end
+        end
+    end
+end)
+
 local fpsSamples = 0
 local fpsElapsed = 0
 local rainbowAngle = 0
@@ -1716,6 +1611,7 @@ end)
 
 -- Window Controls
 MinimizeBtn.MouseButton1Click:Connect(function()
+    CloseAllPopupsExcept(nil)
     MainFrame.Visible = false
     RainbowShadow.Visible = false
     FloatingBtn.Visible = true
@@ -1754,4 +1650,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Anubis Coin Shop Pop-up Manual + Scan Shop Loaded!")
+print("ZedHub Anubis Multi-Select + Clean 3 Shop Scan Loaded!")
