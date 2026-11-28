@@ -549,7 +549,6 @@ MainFrame.Size = UDim2.new(0, 520, 0, 380)
 MainFrame.ZIndex = 2
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 
--- Bayangan glow rainbow di sekeliling sisi MainFrame
 local RainbowShadow = Instance.new("Frame")
 RainbowShadow.Name = "RainbowShadow"
 RainbowShadow.Parent = ScreenGui
@@ -558,7 +557,7 @@ RainbowShadow.BackgroundTransparency = 0.55
 RainbowShadow.BorderSizePixel = 0
 RainbowShadow.AnchorPoint = Vector2.new(0.5, 0.5)
 RainbowShadow.Position = MainFrame.Position
-RainbowShadow.Size = UDim2.new(0, 534, 0, 394)
+RainbowShadow.Size = UDim2.new(0, MainFrame.Size.X.Offset + 14, 0, MainFrame.Size.Y.Offset + 14)
 RainbowShadow.ZIndex = 1
 Instance.new("UICorner", RainbowShadow).CornerRadius = UDim.new(0, 12)
 
@@ -580,14 +579,7 @@ MainStroke.Color = Color3.fromRGB(255, 255, 255)
 MainStroke.Thickness = 2
 
 local RainbowStrokeGradient = Instance.new("UIGradient")
-RainbowStrokeGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 80, 80)),
-    ColorSequenceKeypoint.new(0.20, Color3.fromRGB(255, 210, 60)),
-    ColorSequenceKeypoint.new(0.40, Color3.fromRGB(80, 255, 140)),
-    ColorSequenceKeypoint.new(0.60, Color3.fromRGB(60, 180, 255)),
-    ColorSequenceKeypoint.new(0.80, Color3.fromRGB(170, 100, 255)),
-    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 80, 80)),
-})
+RainbowStrokeGradient.Color = RainbowShadowGradient.Color
 RainbowStrokeGradient.Parent = MainStroke
 
 local TopBar = Instance.new("Frame")
@@ -1687,6 +1679,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
     end
 end)
 
+-- Window Controls
 MinimizeBtn.MouseButton1Click:Connect(function()
     MainFrame.Visible = false
     RainbowShadow.Visible = false
