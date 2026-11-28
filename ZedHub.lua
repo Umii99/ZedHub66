@@ -270,7 +270,7 @@ local function TriggerAnubisBuy(itemName)
         for _, obj in ipairs(root:GetDescendants()) do
             if obj:IsA("RemoteEvent") and not seenRemotes[obj] then
                 local n = obj.Name:lower()
-                if n:find("anubiscoin") or n:find("anubis") or n:find("coinshop") or n:find("event") then
+                if n:find("anubiscoin") or n:find("anubis") or n:find("coinshop") then
                     seenRemotes[obj] = true
                     table.insert(candidateRemotes, obj)
                 end
