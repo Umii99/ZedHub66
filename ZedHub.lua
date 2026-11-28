@@ -1507,7 +1507,7 @@ Fn14("Submit All Hieroglyphic Fruit", function()
     end
     local eventsFolder = gameEvents:FindFirstChild("Events")
     local anubisEvent = eventsFolder and eventsFolder:FindFirstChild("AnubisCoinShop")
-    local submitRemote = anubisEvent and anubisEvent:FindFirstChild("SubmitAllHieroglyphicFruits")
+    local submitRemote = anubisEvent and anubisEvent:FindFirstChild("SubmitAllHieroglyphicPlants")
     if submitRemote and submitRemote:IsA("RemoteEvent") then
         submitRemote:FireServer()
     end
