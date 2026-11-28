@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -538,24 +539,55 @@ FloatingBtn.TextSize = 13.5
 Instance.new("UICorner", FloatingBtn).CornerRadius = UDim.new(0, 8)
 
 local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
 MainFrame.Parent = ScreenGui
 MainFrame.BackgroundColor3 = Color3.fromRGB(11, 17, 30)
 MainFrame.BorderSizePixel = 0
 MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
 MainFrame.Size = UDim2.new(0, 520, 0, 380)
+MainFrame.ZIndex = 2
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
+
+local RainbowShadow = Instance.new("Frame")
+RainbowShadow.Name = "RainbowShadow"
+RainbowShadow.Parent = ScreenGui
+RainbowShadow.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+RainbowShadow.BackgroundTransparency = 0.55
+RainbowShadow.BorderSizePixel = 0
+RainbowShadow.AnchorPoint = Vector2.new(0.5, 0.5)
+RainbowShadow.Position = MainFrame.Position
+RainbowShadow.Size = UDim2.new(0, MainFrame.Size.X.Offset + 14, 0, MainFrame.Size.Y.Offset + 14)
+RainbowShadow.ZIndex = 1
+Instance.new("UICorner", RainbowShadow).CornerRadius = UDim.new(0, 12)
+
+local RainbowShadowGradient = Instance.new("UIGradient")
+RainbowShadowGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 70, 70)),
+    ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 190, 50)),
+    ColorSequenceKeypoint.new(0.34, Color3.fromRGB(80, 255, 130)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(50, 190, 255)),
+    ColorSequenceKeypoint.new(0.67, Color3.fromRGB(145, 95, 255)),
+    ColorSequenceKeypoint.new(0.84, Color3.fromRGB(255, 85, 195)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 70)),
+})
+RainbowShadowGradient.Parent = RainbowShadow
 
 local MainStroke = Instance.new("UIStroke")
 MainStroke.Parent = MainFrame
-MainStroke.Color = Color3.fromRGB(59, 130, 246)
-MainStroke.Thickness = 1.5
+MainStroke.Color = Color3.fromRGB(255, 255, 255)
+MainStroke.Thickness = 2
+
+local RainbowStrokeGradient = Instance.new("UIGradient")
+RainbowStrokeGradient.Color = RainbowShadowGradient.Color
+RainbowStrokeGradient.Parent = MainStroke
 
 local TopBar = Instance.new("Frame")
 TopBar.Parent = MainFrame
 TopBar.BackgroundColor3 = Color3.fromRGB(2, 6, 23)
 TopBar.BorderSizePixel = 0
 TopBar.Size = UDim2.new(1, 0, 0, 32)
+TopBar.ZIndex = 3
 Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 8)
 
 local Title = Instance.new("TextLabel")
@@ -568,6 +600,7 @@ Title.Text = "🪐 ZedHub  Grow A Garden"
 Title.TextColor3 = Color3.fromRGB(240, 240, 255)
 Title.TextSize = 13
 Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.ZIndex = 4
 
 local FPSLabel = Instance.new("TextLabel")
 FPSLabel.Parent = TopBar
@@ -578,6 +611,7 @@ FPSLabel.Font = Enum.Font.GothamMedium
 FPSLabel.Text = "60 FPS"
 FPSLabel.TextColor3 = Color3.fromRGB(148, 163, 184)
 FPSLabel.TextSize = 11
+FPSLabel.ZIndex = 4
 Instance.new("UICorner", FPSLabel).CornerRadius = UDim.new(0, 4)
 
 local MinimizeBtn = Instance.new("TextButton")
@@ -589,6 +623,7 @@ MinimizeBtn.Font = Enum.Font.GothamBold
 MinimizeBtn.Text = "-"
 MinimizeBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
 MinimizeBtn.TextSize = 15
+MinimizeBtn.ZIndex = 4
 Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(0, 4)
 
 local CloseBtn = Instance.new("TextButton")
@@ -600,12 +635,14 @@ CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.Text = "X"
 CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 CloseBtn.TextSize = 11
+CloseBtn.ZIndex = 4
 Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 4)
 
 local Body = Instance.new("Frame", MainFrame)
 Body.BackgroundTransparency = 1
 Body.Position = UDim2.new(0, 0, 0, 32)
 Body.Size = UDim2.new(1, 0, 1, -32)
+Body.ZIndex = 3
 
 local Sidebar = Instance.new("ScrollingFrame", Body)
 Sidebar.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
@@ -614,22 +651,32 @@ Sidebar.BorderSizePixel = 0
 Sidebar.Size = UDim2.new(0, 125, 1, 0)
 Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
 Sidebar.ScrollBarThickness = 2
+Sidebar.ZIndex = 4
 local SBLayout = Instance.new("UIListLayout", Sidebar)
 SBLayout.SortOrder = Enum.SortOrder.LayoutOrder
 SBLayout.Padding = UDim.new(0, 3)
 
 local UserBox = Instance.new("Frame", Sidebar)
 UserBox.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
-UserBox.Size = UDim2.new(1, -6, 0, 38)
+UserBox.Size = UDim2.new(1, -6, 0, 42)
 UserBox.Position = UDim2.new(0, 3, 0, 210)
+UserBox.ZIndex = 5
 Instance.new("UICorner", UserBox).CornerRadius = UDim.new(0, 5)
+
+local playerName = LocalPlayer and LocalPlayer.Name or "Player"
+local playerDisplay = LocalPlayer and LocalPlayer.DisplayName or playerName
+
 local UserTxt = Instance.new("TextLabel", UserBox)
 UserTxt.BackgroundTransparency = 1
-UserTxt.Size = UDim2.new(1, 0, 1, 0)
+UserTxt.Position = UDim2.new(0, 6, 0, 0)
+UserTxt.Size = UDim2.new(1, -10, 1, 0)
 UserTxt.Font = Enum.Font.GothamBold
-UserTxt.Text = "  👤 user_123\n  💎 Premium"
-UserTxt.TextColor3 = Color3.fromRGB(148, 163, 184)
+UserTxt.Text = "👤 " .. playerDisplay .. "\n@" .. playerName
+UserTxt.TextColor3 = Color3.fromRGB(147, 197, 253)
 UserTxt.TextSize = 10.5
+UserTxt.TextXAlignment = Enum.TextXAlignment.Left
+UserTxt.TextTruncate = Enum.TextTruncate.AtEnd
+UserTxt.ZIndex = 6
 
 local ContentHolder = Instance.new("Frame", Body)
 ContentHolder.BackgroundColor3 = Color3.fromRGB(11, 17, 30)
@@ -637,6 +684,7 @@ ContentHolder.BackgroundTransparency = 1
 ContentHolder.BorderSizePixel = 0
 ContentHolder.Position = UDim2.new(0, 130, 0, 0)
 ContentHolder.Size = UDim2.new(1, -130, 1, 0)
+ContentHolder.ZIndex = 4
 
 local function CreateTab(tabName)
     local Page = Instance.new("ScrollingFrame", ContentHolder)
@@ -1588,14 +1636,59 @@ task.spawn(function()
     end
 end)
 
+-- =========================================================================
+-- REAL-TIME FPS COUNTER + RAINBOW SIDE GLOW + WINDOW CONTROLS
+-- =========================================================================
+local fpsSamples = 0
+local fpsElapsed = 0
+local rainbowAngle = 0
+
+RunService.RenderStepped:Connect(function(deltaTime)
+    if not ScreenGui or not ScreenGui.Parent then
+        return
+    end
+
+    rainbowAngle = (rainbowAngle + (deltaTime * 95)) % 360
+    RainbowStrokeGradient.Rotation = rainbowAngle
+    RainbowShadowGradient.Rotation = rainbowAngle
+
+    if RainbowShadow and MainFrame then
+        RainbowShadow.Visible = MainFrame.Visible
+        RainbowShadow.Position = MainFrame.Position
+    end
+
+    if FPSLabel and FPSLabel.Parent then
+        fpsSamples += 1
+        fpsElapsed += deltaTime
+
+        if fpsElapsed >= 0.35 then
+            local currentFps = math.clamp(math.round(fpsSamples / fpsElapsed), 1, 240)
+            FPSLabel.Text = tostring(currentFps) .. " FPS"
+
+            if currentFps >= 50 then
+                FPSLabel.TextColor3 = Color3.fromRGB(74, 222, 128)
+            elseif currentFps >= 30 then
+                FPSLabel.TextColor3 = Color3.fromRGB(250, 204, 21)
+            else
+                FPSLabel.TextColor3 = Color3.fromRGB(248, 113, 113)
+            end
+
+            fpsSamples = 0
+            fpsElapsed = 0
+        end
+    end
+end)
+
 -- Window Controls
 MinimizeBtn.MouseButton1Click:Connect(function()
     MainFrame.Visible = false
+    RainbowShadow.Visible = false
     FloatingBtn.Visible = true
 end)
 
 FloatingBtn.MouseButton1Click:Connect(function()
     MainFrame.Visible = true
+    RainbowShadow.Visible = true
     FloatingBtn.Visible = false
 end)
 
@@ -1616,6 +1709,7 @@ UserInputService.InputChanged:Connect(function(input)
     if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
         local delta = input.Position - dragStart
         MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        RainbowShadow.Position = MainFrame.Position
     end
 end)
 
