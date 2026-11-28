@@ -1,5 +1,5 @@
 --[[
-    ZEDHUB - MIDNIGHT SLATE & NEON BLUE (RESET GLOBAL LAMA + SCAN AUTO BUY AKTIF)
+    ZEDHUB - MIDNIGHT SLATE & NEON BLUE (ANUBIS COIN SHOP POP-UP MANUAL + SCAN SHOP AKTIF)
 ]]
 
 local Players = game:GetService("Players")
@@ -66,6 +66,25 @@ local enabled = {
     ["Prevent Sell Mutation"] = {},
     ["Prevent Sell Variant"] = {},
     ["Delay To Sell Inventory"] = 1,
+}
+
+local AnubisCoinShopState = {
+    Active = false,
+    SelectedItem = nil
+}
+
+local AnubisCoinShopItems = {
+    "Wraproot",
+    "Hieroglyph Carpet",
+    "Anubis Seed Pack",
+    "Hieroglyphic Radar",
+    "Anubis Crate",
+    "Papyrus",
+    "Hieroglyphic Staff",
+    "Anubis Egg",
+    "Quicksand Mummy",
+    "Pharaoh's Eye",
+    "Hiero Scorpion"
 }
 
 -- =========================================================================
@@ -251,7 +270,7 @@ local function TriggerAnubisBuy(itemName)
         for _, obj in ipairs(root:GetDescendants()) do
             if obj:IsA("RemoteEvent") and not seenRemotes[obj] then
                 local n = obj.Name:lower()
-                if n:find("anubiscoin") or n:find("anubis") or n:find("coinshop") then
+                if n:find("anubiscoin") or n:find("anubis") or n:find("coinshop") or n:find("event") then
                     seenRemotes[obj] = true
                     table.insert(candidateRemotes, obj)
                 end
@@ -1215,14 +1234,15 @@ local SecFallHarvest = CreateAccordionSection(TabEvent, "FALL HARVEST")
 CreateToggle(SecFallHarvest, "Required Collection Plant", function(state) getgenv().ZedHubConfig.AutoCollect = state end)
 CreateToggle(SecFallHarvest, "Required Submit Plant", function(state) getgenv().ZedHubConfig.AutoSubmit = state end)
 
-local SecAnubisCoin = CreateAccordionSection(TabEvent, "AnubisCoin")
-local _, RefreshAnubisScan = CreateSingleDropdown(SecAnubisCoin, "AnubisCoin", {
-    "Anubis Egg", "Anubis Crate", "Anubis Seed", "Anubis Gear"
-}, function(selectedItem)
+-- === ANUBIS COIN SHOP (POP-UP MANUAL TANPA SCAN UI) ===
+local SecAnubisCoinShop = CreateAccordionSection(TabEvent, "Anubis Coin Shop")
+CreateSingleDropdown(SecAnubisCoinShop, "Anubis Coin Shop", AnubisCoinShopItems, function(selectedItem)
+    AnubisCoinShopState.SelectedItem = selectedItem
     getgenv().ZedHubConfig.AnubisCoinBuy.SelectedItem = selectedItem
     enabled["AnubisCoin"] = selectedItem
-end, "Anubis Coin Shop")
-CreateActionToggle(SecAnubisCoin, "Auto Buy AnubisCoin", function(state)
+end)
+CreateActionToggle(SecAnubisCoinShop, "Auto Buy Anubis Coin Shop", function(state)
+    AnubisCoinShopState.Active = state
     getgenv().ZedHubConfig.AnubisCoinBuy.Active = state
 end)
 
@@ -1259,7 +1279,6 @@ CreateActionToggle(SecShopGear, "Auto Buy All", function(state) getgenv().ZedHub
 
 task.defer(function()
     pcall(function()
-        if RefreshAnubisScan then RefreshAnubisScan() end
         if RefreshSeedScan then RefreshSeedScan() end
         if RefreshEggScan then RefreshEggScan() end
         if RefreshGearScan then RefreshGearScan() end
@@ -1342,7 +1361,7 @@ Instance.new("UICorner", ClickBtn).CornerRadius = UDim.new(0, 4)
 
 
 -- =========================================================================
--- BACKEND LOOP (3 SHOP: HASIL SCAN -> AUTO BUY SELECTED & AUTO BUY ALL)
+-- BACKEND LOOP (ANUBIS COIN SHOP SEDERHANA + 3 SHOP SCAN AUTO BUY)
 -- =========================================================================
 local Fn14 = function(optionName, callback)
     task.spawn(function()
@@ -1370,18 +1389,16 @@ Fn14("Auto Sell", function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
-Fn14("Auto Buy AnubisCoin", function()
-    if not getgenv().ZedHubConfig.AnubisCoinBuy.Active then
+Fn14("Auto Buy Anubis Coin Shop", function()
+    if not AnubisCoinShopState.Active then
         return
     end
 
-    local selectedItem = getgenv().ZedHubConfig.AnubisCoinBuy.SelectedItem or enabled["AnubisCoin"]
-    if not selectedItem or selectedItem == "" then
-        return
+    local targetItem = AnubisCoinShopState.SelectedItem or enabled["AnubisCoin"]
+    if targetItem and targetItem ~= "" then
+        TriggerAnubisBuy(targetItem)
+        task.wait(0.5)
     end
-
-    TriggerAnubisBuy(selectedItem)
-    task.wait(0.5)
 end)
 
 local function ResolveStockArg(scrollFrame, itemName)
@@ -1495,4 +1512,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Reset Global Lama + Scan Auto Buy Loaded!")
+print("ZedHub Anubis Coin Shop Pop-up Manual + Scan Shop Loaded!")
