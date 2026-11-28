@@ -262,6 +262,14 @@ end
 local function TriggerAnubisBuy(itemName)
     if not itemName or itemName == "" then return end
 
+    pcall(function()
+        local buyRemote = gameEvents:FindFirstChild("BuyEventShopStock")
+        if buyRemote and buyRemote:IsA("RemoteEvent") then
+            buyRemote:FireServer(itemName, "Anubis Coin Shop")
+            return
+        end
+    end)
+
     local candidateRemotes = {}
     local seenRemotes = {}
 
@@ -270,7 +278,7 @@ local function TriggerAnubisBuy(itemName)
         for _, obj in ipairs(root:GetDescendants()) do
             if obj:IsA("RemoteEvent") and not seenRemotes[obj] then
                 local n = obj.Name:lower()
-                if n:find("anubiscoin") or n:find("anubis") or n:find("coinshop") then
+                if n:find("anubiscoin") or n:find("anubis") or n:find("coinshop") or (n:find("event") and n:find("shop")) then
                     seenRemotes[obj] = true
                     table.insert(candidateRemotes, obj)
                 end
@@ -286,8 +294,6 @@ local function TriggerAnubisBuy(itemName)
     for _, remote in ipairs(candidateRemotes) do
         pcall(function()
             remote:FireServer(itemName, "Anubis Coin Shop")
-            remote:FireServer("Anubis Coin Shop", itemName)
-            remote:FireServer(itemName)
         end)
     end
 end
@@ -1396,7 +1402,7 @@ Fn14("Auto Buy Anubis Coin Shop", function()
 
     local targetItem = AnubisCoinShopState.SelectedItem or enabled["AnubisCoin"]
     if targetItem and targetItem ~= "" then
-        TriggerAnubisBuy(targetItem)
+        gameEvents.BuyEventShopStock:FireServer(targetItem, "Anubis Coin Shop")
         task.wait(0.5)
     end
 end)
