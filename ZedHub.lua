@@ -342,7 +342,13 @@ local function ScanShopItems(uiFrameName, fallbackItems, scanMode)
                         end
                     elseif obj:IsA("TextButton") then
                         if obj.Text ~= "" and obj.TextTransparency < 0.9 then
-                            if dName:find("name", 1, true) or dName:find("title", 1, true) or dName:find("item", 1, true) then
+                            if scanMode == "egg" then
+                                if not dName:find("price", 1, true) and not dName:find("cost", 1, true)
+                                    and not dName:find("stock", 1, true) and not dName:find("qty", 1, true)
+                                    and not dName:find("amount", 1, true) and not dName:find("unlock", 1, true) then
+                                    addItem(obj.Text, dName, pName)
+                                end
+                            elseif dName:find("name", 1, true) or dName:find("title", 1, true) or dName:find("item", 1, true) then
                                 addItem(obj.Text, dName, pName)
                             end
                         end
