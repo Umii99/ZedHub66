@@ -39,7 +39,8 @@ getgenv().ZedHubConfig = {
 
     AnubisCoinBuy = {
         Active = false,
-        SelectedItem = nil
+        SelectedItem = nil,
+        SubmitAllHieroglyphic = false
     },
     
     FallMarketBuy = {
@@ -59,6 +60,7 @@ getgenv().ZedHubConfig = {
 
 local enabled = {
     ["AnubisCoin"] = nil,
+    ["Submit All Hieroglyphic Fruit"] = false,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
     ["Select Fall Market Cosmetic Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallCrate.Items,
@@ -74,7 +76,8 @@ local enabled = {
 
 local AnubisCoinShopState = {
     Active = false,
-    SelectedItem = nil
+    SelectedItem = nil,
+    SubmitAllHieroglyphic = false
 }
 
 local AnubisCoinShopItems = {
@@ -299,6 +302,96 @@ local function TriggerAnubisBuy(itemName)
         pcall(function()
             remote:FireServer(itemName, "Anubis Coin Shop")
         end)
+    end
+end
+
+local function IsHieroglyphicFruit(tool)
+    if not tool or not tool:IsA("Tool") then return false end
+    local rawLower = tostring(tool.Name or ""):lower()
+    local cleanLower = tostring(StipFlavourText(tool.Name) or ""):lower()
+    local mut = tostring(tool:GetAttribute("Mutation") or tool:GetAttribute("m") or ""):lower()
+    local trait = tostring(tool:GetAttribute("Trait") or tool:GetAttribute("PlantTrait") or ""):lower()
+
+    if rawLower:find("hieroglyph", 1, true) or cleanLower:find("hieroglyph", 1, true)
+        or mut:find("hieroglyph", 1, true) or trait:find("hieroglyph", 1, true) then
+        return true
+    end
+    return false
+end
+
+local function GetHieroglyphicTargets()
+    local targets = {}
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local character = LocalPlayer.Character
+
+    if backpack then
+        for _, tool in ipairs(backpack:GetChildren()) do
+            if IsHieroglyphicFruit(tool) and not tool:GetAttribute("Favorited") then
+                table.insert(targets, tool)
+            end
+        end
+    end
+
+    if character then
+        for _, tool in ipairs(character:GetChildren()) do
+            if IsHieroglyphicFruit(tool) and not tool:GetAttribute("Favorited") then
+                table.insert(targets, tool)
+            end
+        end
+    end
+
+    return targets
+end
+
+local function GetHieroglyphicSubmitRemotes()
+    local submitRemotes = {}
+    local seen = {}
+    for _, root in ipairs({gameEvents, ReplicatedStorage}) do
+        for _, desc in ipairs(root:GetDescendants()) do
+            if desc:IsA("RemoteEvent") and not seen[desc] then
+                local n = desc.Name:lower()
+                if n:find("submit") or (n:find("anubis") and (n:find("fruit") or n:find("crop") or n:find("plant") or n:find("turn"))) then
+                    seen[desc] = true
+                    table.insert(submitRemotes, desc)
+                end
+            end
+        end
+    end
+    return submitRemotes
+end
+
+local function SubmitAllHieroglyphicFruitsOnce()
+    local targets = GetHieroglyphicTargets()
+    if #targets == 0 then
+        return
+    end
+
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local character = LocalPlayer.Character
+    local submitRemotes = GetHieroglyphicSubmitRemotes()
+
+    for i = 1, #targets do
+        if not enabled["Submit All Hieroglyphic Fruit"] and not AnubisCoinShopState.SubmitAllHieroglyphic then
+            break
+        end
+
+        local toolObj = targets[i]
+        pcall(function()
+            if character and backpack and toolObj.Parent == backpack and character:FindFirstChild("Humanoid") then
+                character.Humanoid:EquipTool(toolObj)
+                task.wait(0.08)
+            end
+        end)
+
+        for _, remote in ipairs(submitRemotes) do
+            pcall(function()
+                remote:FireServer(toolObj)
+                remote:FireServer({ toolObj })
+                remote:FireServer(toolObj.Name, "Anubis Coin Shop")
+            end)
+        end
+
+        task.wait(0.15)
     end
 end
 
@@ -1298,6 +1391,11 @@ CreateActionToggle(SecAnubisCoinShop, "Auto Buy Anubis Coin Shop", function(stat
     AnubisCoinShopState.Active = state
     getgenv().ZedHubConfig.AnubisCoinBuy.Active = state
 end)
+CreateToggle(SecAnubisCoinShop, "Submit All Hieroglyphic Fruit", function(state)
+    AnubisCoinShopState.SubmitAllHieroglyphic = state
+    getgenv().ZedHubConfig.AnubisCoinBuy.SubmitAllHieroglyphic = state
+    enabled["Submit All Hieroglyphic Fruit"] = state
+end)
 
 local SecShadyScarecrown = CreateAccordionSection(TabEvent, "SHADY SCARECROW")
 CreateSelectedDropdown(SecShadyScarecrown, "Selected Seed", {"All Seed", "Gold Egg Seed"}, function(items)
@@ -1487,6 +1585,45 @@ Fn14("Auto Buy Anubis Coin Shop", function()
         gameEvents.BuyEventShopStock:FireServer(targetItem, "Anubis Coin Shop")
         task.wait(0.5)
     end
+end)
+
+Fn14("Submit All Hieroglyphic Fruit", function()
+    local targets = GetHieroglyphicTargets()
+    if #targets == 0 then
+        return
+    end
+
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local character = LocalPlayer.Character
+    local submitRemotes = GetHieroglyphicSubmitRemotes()
+
+    for i = 1, #targets do
+        if enabled["Submit All Hieroglyphic Fruit"] or AnubisCoinShopState.SubmitAllHieroglyphic then
+            local toolObj = targets[i]
+            if toolObj and not toolObj:GetAttribute("Favorited") then
+                pcall(function()
+                    if character and backpack and toolObj.Parent == backpack and character:FindFirstChild("Humanoid") then
+                        character.Humanoid:EquipTool(toolObj)
+                        task.wait(0.08)
+                    end
+                end)
+
+                for _, remote in ipairs(submitRemotes) do
+                    pcall(function()
+                        remote:FireServer(toolObj)
+                        remote:FireServer({ toolObj })
+                        remote:FireServer(toolObj.Name, "Anubis Coin Shop")
+                    end)
+                end
+
+                task.wait(0.15)
+            end
+        else
+            break
+        end
+    end
+
+    task.wait(0.8)
 end)
 
 local function ResolveStockArg(scrollFrame, itemName)
