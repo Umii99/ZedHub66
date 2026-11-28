@@ -11,6 +11,10 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local gameEvents = ReplicatedStorage:WaitForChild("GameEvents", 5) or ReplicatedStorage
 local shop = rawget(getgenv(), "shop") or {}
+local managers2 = rawget(getgenv(), "managers2") or {}
+local fn16 = rawget(getgenv(), "fn16") or function() return nil end
+local collection = rawget(getgenv(), "collection") or {}
+local modules = rawget(getgenv(), "modules") or {}
 
 if PlayerGui:FindFirstChild("ZedHubStrictUI") then
     PlayerGui.ZedHubStrictUI:Destroy()
@@ -389,7 +393,7 @@ local function ShouldPreventItem(tool)
 end
 
 -- =========================================================================
--- FUNGSI SELL & TOOL
+-- FUNGSI SELL, COLLECT & TOOL
 -- =========================================================================
 local sellFunction = {}
 local tbl6 = {
@@ -465,6 +469,46 @@ local toolFunction = {
         return maxed
     end
 }
+
+local function GetRequiredPlantNames()
+    local required = {}
+    if type(managers2.GetPlantTrait) == "function" then
+        local ok, plantTrait = pcall(managers2.GetPlantTrait, managers2, fn16())
+        if ok and type(plantTrait) == "table" then
+            for k, v in pairs(plantTrait) do
+                if type(k) == "string" and v ~= false then
+                    table.insert(required, k)
+                elseif type(v) == "string" then
+                    table.insert(required, v)
+                end
+            end
+        end
+    end
+    return required
+end
+
+local function GetPhysicalPlantList()
+    if type(collection.GetPlantList) == "function" and type(modules.GetFarmPath) == "function" then
+        local ok, farmPath = pcall(modules.GetFarmPath, "Plants_Physical")
+        if ok and farmPath then
+            local okList, list = pcall(collection.GetPlantList, farmPath, {})
+            if okList and type(list) == "table" then
+                return list
+            end
+        end
+    end
+
+    local plants = {}
+    local farm = workspace:FindFirstChild("Farm") or workspace
+    for _, desc in ipairs(farm:GetDescendants()) do
+        if desc.Name == "Plants_Physical" then
+            for _, child in ipairs(desc:GetChildren()) do
+                table.insert(plants, child)
+            end
+        end
+    end
+    return plants
+end
 
 -- =========================================================================
 -- UI INITIALIZATION
@@ -1236,8 +1280,11 @@ local function CreateActionToggle(parentSec, text, callback)
 end
 
 -- === TAB EVENT & SHOP ===
-local SecFallHarvest = CreateAccordionSection(TabEvent, "FALL HARVEST")
-CreateToggle(SecFallHarvest, "Required Collection Plant", function(state) getgenv().ZedHubConfig.AutoCollect = state end)
+local SecFallHarvest = CreateAccordionSection(TabEvent, "ANUBIS HARVEST")
+CreateToggle(SecFallHarvest, "Required Collection Plant", function(state)
+    getgenv().ZedHubConfig.AutoCollect = state
+    enabled["Auto Collect Required Fruit"] = state
+end)
 CreateToggle(SecFallHarvest, "Required Submit Plant", function(state) getgenv().ZedHubConfig.AutoSubmit = state end)
 
 -- === ANUBIS COIN SHOP (POP-UP MANUAL TANPA SCAN UI) ===
@@ -1380,6 +1427,41 @@ local Fn14 = function(optionName, callback)
         end
     end)
 end
+
+Fn14("Auto Collect Required Fruit", function()
+    if not getgenv().ZedHubConfig.AutoCollect and not enabled["Auto Collect Required Fruit"] then
+        return
+    end
+
+    local requiredList = GetRequiredPlantNames()
+    if #requiredList == 0 then
+        task.wait(1)
+        return
+    end
+
+    local plantList = GetPhysicalPlantList()
+    local collectRemote = gameEvents:FindFirstChild("Crops") and gameEvents.Crops:FindFirstChild("Collect")
+
+    for i = 1, #plantList do
+        if not getgenv().ZedHubConfig.AutoCollect and not enabled["Auto Collect Required Fruit"] then
+            break
+        end
+
+        if not toolFunction.IsMaxInventory() then
+            local plantObj = plantList[i]
+            if plantObj and not plantObj:GetAttribute("Favorited") and table.find(requiredList, plantObj.Name) then
+                if collectRemote and collectRemote:IsA("RemoteEvent") then
+                    collectRemote:FireServer({ plantObj })
+                end
+                task.wait(0.02)
+            end
+        else
+            break
+        end
+    end
+
+    task.wait(1)
+end)
 
 Fn14("Auto Sell", function()
     if not enabled["Auto Sell"] then
