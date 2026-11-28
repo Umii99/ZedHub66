@@ -156,7 +156,7 @@ local function MatchesShopCategory(clean, scanMode, objNameLower, parentNameLowe
             or objNameLower:find("egg", 1, true) or parentNameLower:find("egg", 1, true) then
             return true
         end
-        if clean:match("^[A-Za-z][A-Za-z%s'%-%&]+$") and not lower:find("shop", 1, true) then
+        if clean:match("^[A-Za-z][A-Za-z0-9%s'%-%&]+$") and not lower:find("shop", 1, true) then
             return true
         end
         return false
