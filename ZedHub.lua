@@ -12,6 +12,7 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local gameEvents = ReplicatedStorage:WaitForChild("GameEvents", 5) or ReplicatedStorage
 local shop = rawget(getgenv(), "shop") or {}
 local managers2 = rawget(getgenv(), "managers2") or {}
+local fn15 = rawget(getgenv(), "fn15") or function() return false end
 local fn16 = rawget(getgenv(), "fn16") or function() return nil end
 local collection = rawget(getgenv(), "collection") or {}
 local modules = rawget(getgenv(), "modules") or {}
@@ -302,96 +303,6 @@ local function TriggerAnubisBuy(itemName)
         pcall(function()
             remote:FireServer(itemName, "Anubis Coin Shop")
         end)
-    end
-end
-
-local function IsHieroglyphicFruit(tool)
-    if not tool or not tool:IsA("Tool") then return false end
-    local rawLower = tostring(tool.Name or ""):lower()
-    local cleanLower = tostring(StipFlavourText(tool.Name) or ""):lower()
-    local mut = tostring(tool:GetAttribute("Mutation") or tool:GetAttribute("m") or ""):lower()
-    local trait = tostring(tool:GetAttribute("Trait") or tool:GetAttribute("PlantTrait") or ""):lower()
-
-    if rawLower:find("hieroglyph", 1, true) or cleanLower:find("hieroglyph", 1, true)
-        or mut:find("hieroglyph", 1, true) or trait:find("hieroglyph", 1, true) then
-        return true
-    end
-    return false
-end
-
-local function GetHieroglyphicTargets()
-    local targets = {}
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    local character = LocalPlayer.Character
-
-    if backpack then
-        for _, tool in ipairs(backpack:GetChildren()) do
-            if IsHieroglyphicFruit(tool) and not tool:GetAttribute("Favorited") then
-                table.insert(targets, tool)
-            end
-        end
-    end
-
-    if character then
-        for _, tool in ipairs(character:GetChildren()) do
-            if IsHieroglyphicFruit(tool) and not tool:GetAttribute("Favorited") then
-                table.insert(targets, tool)
-            end
-        end
-    end
-
-    return targets
-end
-
-local function GetHieroglyphicSubmitRemotes()
-    local submitRemotes = {}
-    local seen = {}
-    for _, root in ipairs({gameEvents, ReplicatedStorage}) do
-        for _, desc in ipairs(root:GetDescendants()) do
-            if desc:IsA("RemoteEvent") and not seen[desc] then
-                local n = desc.Name:lower()
-                if n:find("submit") or (n:find("anubis") and (n:find("fruit") or n:find("crop") or n:find("plant") or n:find("turn"))) then
-                    seen[desc] = true
-                    table.insert(submitRemotes, desc)
-                end
-            end
-        end
-    end
-    return submitRemotes
-end
-
-local function SubmitAllHieroglyphicFruitsOnce()
-    local targets = GetHieroglyphicTargets()
-    if #targets == 0 then
-        return
-    end
-
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    local character = LocalPlayer.Character
-    local submitRemotes = GetHieroglyphicSubmitRemotes()
-
-    for i = 1, #targets do
-        if not enabled["Submit All Hieroglyphic Fruit"] and not AnubisCoinShopState.SubmitAllHieroglyphic then
-            break
-        end
-
-        local toolObj = targets[i]
-        pcall(function()
-            if character and backpack and toolObj.Parent == backpack and character:FindFirstChild("Humanoid") then
-                character.Humanoid:EquipTool(toolObj)
-                task.wait(0.08)
-            end
-        end)
-
-        for _, remote in ipairs(submitRemotes) do
-            pcall(function()
-                remote:FireServer(toolObj)
-                remote:FireServer({ toolObj })
-                remote:FireServer(toolObj.Name, "Anubis Coin Shop")
-            end)
-        end
-
-        task.wait(0.15)
     end
 end
 
@@ -1588,42 +1499,19 @@ Fn14("Auto Buy Anubis Coin Shop", function()
 end)
 
 Fn14("Submit All Hieroglyphic Fruit", function()
-    local targets = GetHieroglyphicTargets()
-    if #targets == 0 then
+    if not enabled["Submit All Hieroglyphic Fruit"] and not AnubisCoinShopState.SubmitAllHieroglyphic then
         return
     end
-
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    local character = LocalPlayer.Character
-    local submitRemotes = GetHieroglyphicSubmitRemotes()
-
-    for i = 1, #targets do
-        if enabled["Submit All Hieroglyphic Fruit"] or AnubisCoinShopState.SubmitAllHieroglyphic then
-            local toolObj = targets[i]
-            if toolObj and not toolObj:GetAttribute("Favorited") then
-                pcall(function()
-                    if character and backpack and toolObj.Parent == backpack and character:FindFirstChild("Humanoid") then
-                        character.Humanoid:EquipTool(toolObj)
-                        task.wait(0.08)
-                    end
-                end)
-
-                for _, remote in ipairs(submitRemotes) do
-                    pcall(function()
-                        remote:FireServer(toolObj)
-                        remote:FireServer({ toolObj })
-                        remote:FireServer(toolObj.Name, "Anubis Coin Shop")
-                    end)
-                end
-
-                task.wait(0.15)
-            end
-        else
-            break
-        end
+    if type(fn15) == "function" and fn15() then
+        return
     end
-
-    task.wait(0.8)
+    local eventsFolder = gameEvents:FindFirstChild("Events")
+    local anubisEvent = eventsFolder and eventsFolder:FindFirstChild("AnubisCoinShop")
+    local submitRemote = anubisEvent and anubisEvent:FindFirstChild("SubmitAllPlants")
+    if submitRemote and submitRemote:IsA("RemoteEvent") then
+        submitRemote:FireServer()
+    end
+    task.wait(2)
 end)
 
 local function ResolveStockArg(scrollFrame, itemName)
