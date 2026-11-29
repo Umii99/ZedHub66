@@ -432,8 +432,8 @@ end
 
 local function TriggerAnubisSubmitAll()
     pcall(function()
-        local anubisRemote = gameEvents:FindFirstChild("AnubisCoinShopService_RE", true)
-            or ReplicatedStorage:FindFirstChild("AnubisCoinShopService_RE", true)
+        local anubisRemote = gameEvents:FindFirstChild("AnubisCoinShop_RE", true)
+            or ReplicatedStorage:FindFirstChild("AnubisCoinShop_RE", true)
 
         if anubisRemote and anubisRemote:IsA("RemoteEvent") then
             anubisRemote:FireServer("SubmitAll")
