@@ -274,11 +274,19 @@ local function GetShopScrollingFrame(guiName)
         end
     end
 
-    if not targetGui then return nil, nil end
+    if targetGui then
+        local directFrame = targetGui:FindFirstChild("Frame")
+        if directFrame then
+            local directScroll = directFrame:FindFirstChild("ScrollingFrame")
+            if directScroll and directScroll:IsA("ScrollingFrame") then
+                return targetGui, directScroll
+            end
+        end
 
-    for _, obj in ipairs(targetGui:GetDescendants()) do
-        if obj:IsA("ScrollingFrame") then
-            return targetGui, obj
+        for _, obj in ipairs(targetGui:GetDescendants()) do
+            if obj:IsA("ScrollingFrame") then
+                return targetGui, obj
+            end
         end
     end
 
@@ -1438,6 +1446,7 @@ CreateToggle(SecAutoAcorn, "Auto Shovel Acorn On/Off", function(state) getgenv()
 local SecShopSeed = CreateAccordionSection(TabShop, "SHOP SEED")
 local _, RefreshSeedScan = CreateSelectedDropdown(SecShopSeed, "Shop Seed List", {}, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainSeed.Items = items
+    enabled["Select Seed "] = items
 end, "Seed_Shop", "seed")
 CreateActionToggle(SecShopSeed, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainSeed.Active = state end)
 CreateActionToggle(SecShopSeed, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainSeed.BuyAll = state end)
@@ -1445,6 +1454,7 @@ CreateActionToggle(SecShopSeed, "Auto Buy All", function(state) getgenv().ZedHub
 local SecShopEgg = CreateAccordionSection(TabShop, "SHOP EGG")
 local _, RefreshEggScan = CreateSelectedDropdown(SecShopEgg, "Shop Egg List", ShopEggManualItems, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items
+    enabled["Select Eggs  "] = items
 end, "PetShop_UI", "egg")
 CreateActionToggle(SecShopEgg, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainEgg.Active = state end)
 CreateActionToggle(SecShopEgg, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainEgg.BuyAll = state end)
@@ -1452,6 +1462,7 @@ CreateActionToggle(SecShopEgg, "Auto Buy All", function(state) getgenv().ZedHubC
 local SecShopGear = CreateAccordionSection(TabShop, "SHOP GEAR")
 local _, RefreshGearScan = CreateSelectedDropdown(SecShopGear, "Shop Gear List", {}, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainGear.Items = items
+    enabled["Select Gears"] = items
 end, "Gear_Shop", "gear")
 CreateActionToggle(SecShopGear, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainGear.Active = state end)
 CreateActionToggle(SecShopGear, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainGear.BuyAll = state end)
@@ -1637,139 +1648,88 @@ task.spawn(function()
     end
 end)
 
-local function ResolveStockArg(scrollFrame, itemName)
-    local activeShop = rawget(getgenv(), "shop") or shop
-    if scrollFrame and activeShop and type(activeShop.GetStockGeneric) == "function" then
-        local ok, res = pcall(activeShop.GetStockGeneric, scrollFrame, "Normal", itemName)
-        if ok and res ~= nil and res ~= "" then
-            return res
-        end
-        local stripped = itemName:gsub("%s+[Ss]eed$", "")
-        if stripped ~= itemName then
-            local ok2, res2 = pcall(activeShop.GetStockGeneric, scrollFrame, "Normal", stripped)
-            if ok2 and res2 ~= nil and res2 ~= "" then
-                return res2
-            end
-        end
+local function GetActiveShopModule()
+    local gShop = rawget(getgenv(), "shop")
+    if type(gShop) == "table" and type(gShop.GetStockGeneric) == "function" then
+        return gShop
     end
-    return itemName
+    if type(shop) == "table" and type(shop.GetStockGeneric) == "function" then
+        return shop
+    end
+    return nil
 end
 
-local function FindShopRemotes(remoteName, scanMode)
-    local found = {}
-    local seen = {}
-    local exactLower = tostring(remoteName or ""):lower()
-
-    local function addRemote(obj)
-        if obj and not seen[obj] and (obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction")) then
-            seen[obj] = true
-            table.insert(found, obj)
-        end
+local function FireOriginalShopRemote(remoteName, passShopArg, stockVal)
+    if stockVal == nil or stockVal == false or stockVal == "" then
+        return
     end
 
-    local roots = { gameEvents, ReplicatedStorage }
-    for _, root in ipairs(roots) do
-        if root then
-            local exact = root:FindFirstChild(remoteName, true)
-            addRemote(exact)
+    local remote = gameEvents:FindFirstChild(remoteName, true) or ReplicatedStorage:FindFirstChild(remoteName, true)
+    if not remote then return end
 
-            for _, desc in ipairs(root:GetDescendants()) do
-                if desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction") then
-                    local n = desc.Name:lower()
-                    if exactLower ~= "" and n:find(exactLower, 1, true) then
-                        addRemote(desc)
-                    elseif scanMode == "seed" and n:find("seed", 1, true) and (n:find("buy", 1, true) or n:find("shop", 1, true) or n:find("stock", 1, true)) then
-                        addRemote(desc)
-                    elseif scanMode == "egg" and n:find("egg", 1, true) and (n:find("buy", 1, true) or n:find("shop", 1, true) or n:find("stock", 1, true)) then
-                        addRemote(desc)
-                    elseif scanMode == "gear" and n:find("gear", 1, true) and (n:find("buy", 1, true) or n:find("shop", 1, true) or n:find("stock", 1, true)) then
-                        addRemote(desc)
+    pcall(function()
+        if remote:IsA("RemoteEvent") then
+            if passShopArg then
+                remote:FireServer("Shop", stockVal)
+            else
+                remote:FireServer(stockVal)
+            end
+        elseif remote:IsA("RemoteFunction") then
+            if passShopArg then
+                remote:InvokeServer("Shop", stockVal)
+            else
+                remote:InvokeServer(stockVal)
+            end
+        end
+    end)
+end
+
+local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode, waitAfter)
+    if not cfg or (not cfg.Active and not cfg.BuyAll) then return end
+
+    local shopMod = GetActiveShopModule()
+    if not shopMod then return end
+
+    local _, scrollFrame = GetShopScrollingFrame(guiName)
+    if not scrollFrame then return end
+
+    local fallbackList = (scanMode == "egg") and ShopEggManualItems or {}
+    local scannedItems = ScanShopItems(guiName, fallbackList, scanMode)
+
+    if cfg.BuyAll then
+        local okNo, stockNo = pcall(shopMod.GetStockGeneric, scrollFrame, "Normal", "no")
+        if okNo and stockNo then
+            FireOriginalShopRemote(remoteName, passShopArg, stockNo)
+        end
+
+        local tried = { ["no"] = true }
+        for _, scannedItem in ipairs(scannedItems) do
+            if not cfg.BuyAll then break end
+            if type(scannedItem) == "string" and scannedItem ~= "" and not tried[scannedItem] then
+                tried[scannedItem] = true
+                local okItem, stockItem = pcall(shopMod.GetStockGeneric, scrollFrame, "Normal", scannedItem)
+                if okItem and stockItem then
+                    FireOriginalShopRemote(remoteName, passShopArg, stockItem)
+                end
+
+                local stripped = scannedItem:gsub("%s+[Ss]eed$", "")
+                if stripped ~= scannedItem and not tried[stripped] then
+                    tried[stripped] = true
+                    local okStrip, stockStrip = pcall(shopMod.GetStockGeneric, scrollFrame, "Normal", stripped)
+                    if okStrip and stockStrip then
+                        FireOriginalShopRemote(remoteName, passShopArg, stockStrip)
                     end
                 end
             end
         end
+
+        if waitAfter and waitAfter > 0 then
+            task.wait(waitAfter)
+        end
+        return
     end
 
-    return found
-end
-
-local function InvokeOrFireShopRemote(remote, passShopArg, argVal, itemName)
-    if not remote or argVal == nil or tostring(argVal) == "" then return end
-
-    local function dispatch(fn, ...)
-        pcall(fn, remote, ...)
-    end
-
-    if remote:IsA("RemoteEvent") then
-        if passShopArg then
-            dispatch(remote.FireServer, "Shop", argVal)
-            if tostring(argVal) ~= tostring(itemName) then
-                dispatch(remote.FireServer, "Shop", itemName)
-            end
-            dispatch(remote.FireServer, argVal)
-        else
-            dispatch(remote.FireServer, argVal)
-            if tostring(argVal) ~= tostring(itemName) then
-                dispatch(remote.FireServer, itemName)
-            end
-            dispatch(remote.FireServer, argVal, 1)
-        end
-    elseif remote:IsA("RemoteFunction") then
-        if passShopArg then
-            dispatch(remote.InvokeServer, "Shop", argVal)
-            dispatch(remote.InvokeServer, argVal)
-        else
-            dispatch(remote.InvokeServer, argVal)
-            dispatch(remote.InvokeServer, argVal, 1)
-        end
-    end
-end
-
-local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode)
-    if not cfg or (not cfg.Active and not cfg.BuyAll) then return end
-
-    local _, scrollFrame = GetShopScrollingFrame(guiName)
-    local fallbackList = (scanMode == "egg") and ShopEggManualItems or {}
-    local scannedItems = ScanShopItems(guiName, fallbackList, scanMode)
-    local remotes = FindShopRemotes(remoteName, scanMode)
-    if #remotes == 0 then return end
-
-    local function fireBuy(itemName)
-        if not itemName or itemName == "" then return end
-
-        local resolved = ResolveStockArg(scrollFrame, itemName)
-        local candidates = {}
-        local seenArgs = {}
-        local function addArg(val)
-            if val ~= nil and tostring(val) ~= "" and not seenArgs[tostring(val)] then
-                seenArgs[tostring(val)] = true
-                table.insert(candidates, val)
-            end
-        end
-
-        addArg(resolved)
-        addArg(itemName)
-        local noSeedSuffix = itemName:gsub("%s+[Ss]eed$", "")
-        if noSeedSuffix ~= itemName then
-            addArg(noSeedSuffix)
-        end
-
-        for _, remote in ipairs(remotes) do
-            for _, argVal in ipairs(candidates) do
-                InvokeOrFireShopRemote(remote, passShopArg, argVal, itemName)
-                task.wait(0.04)
-            end
-        end
-        task.wait(0.12)
-    end
-
-    if cfg.BuyAll then
-        local targetPool = (#scannedItems > 0) and scannedItems or (cfg.Items or {})
-        for _, itemName in ipairs(targetPool) do
-            if not cfg.BuyAll then break end
-            fireBuy(itemName)
-        end
-    elseif cfg.Active then
+    if cfg.Active then
         local selectedExact = {}
         local selectedBase = {}
         for _, chosenName in ipairs(cfg.Items or {}) do
@@ -1777,20 +1737,44 @@ local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode)
             selectedBase[StripSuffixKey(chosenName)] = true
         end
 
-        local boughtAny = false
-        for _, scannedItem in ipairs(scannedItems) do
-            if not cfg.Active then break end
-            if selectedExact[CanonicalItemKey(scannedItem)] or selectedBase[StripSuffixKey(scannedItem)] then
-                fireBuy(scannedItem)
-                boughtAny = true
+        local targetsToCheck = {}
+        local seenTargets = {}
+
+        local function queueTarget(name)
+            if type(name) == "string" and name ~= "" and not seenTargets[name] then
+                seenTargets[name] = true
+                table.insert(targetsToCheck, name)
             end
         end
 
-        if not boughtAny then
-            for _, chosenName in ipairs(cfg.Items or {}) do
-                if not cfg.Active then break end
-                fireBuy(chosenName)
+        for _, chosenName in ipairs(cfg.Items or {}) do
+            queueTarget(chosenName)
+            local stripped = chosenName:gsub("%s+[Ss]eed$", "")
+            if stripped ~= chosenName then
+                queueTarget(stripped)
             end
+        end
+
+        for _, scannedItem in ipairs(scannedItems) do
+            if selectedExact[CanonicalItemKey(scannedItem)] or selectedBase[StripSuffixKey(scannedItem)] then
+                queueTarget(scannedItem)
+                local stripped = scannedItem:gsub("%s+[Ss]eed$", "")
+                if stripped ~= scannedItem then
+                    queueTarget(stripped)
+                end
+            end
+        end
+
+        for _, targetName in ipairs(targetsToCheck) do
+            if not cfg.Active then break end
+            local ok, stockVal = pcall(shopMod.GetStockGeneric, scrollFrame, "Normal", targetName)
+            if ok and stockVal then
+                FireOriginalShopRemote(remoteName, passShopArg, stockVal)
+            end
+        end
+
+        if waitAfter and waitAfter > 0 then
+            task.wait(waitAfter)
         end
     end
 end
@@ -1817,9 +1801,9 @@ task.spawn(function()
                 end
             end
 
-            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainSeed, "Seed_Shop", "BuySeedStock", true, "seed")
-            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainEgg, "PetShop_UI", "BuyPetEgg", false, "egg")
-            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainGear, "Gear_Shop", "BuyGearStock", false, "gear")
+            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainSeed, "Seed_Shop", "BuySeedStock", true, "seed", 0)
+            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainEgg, "PetShop_UI", "BuyPetEgg", false, "egg", 0.5)
+            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainGear, "Gear_Shop", "BuyGearStock", false, "gear", 0)
         end)
     end
 end)
@@ -1986,4 +1970,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + 3 Shop Auto Buy Fixed!")
+print("ZedHub Purple Dahlia Transparent UI + 3 Shop Original Pattern + Scanned Items Ready!")
