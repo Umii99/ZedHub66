@@ -432,11 +432,11 @@ end
 
 local function TriggerAnubisSubmitAll()
     pcall(function()
-        local anubisRemote = gameEvents:FindFirstChild("AnubisCoinShop_RE", true)
-            or ReplicatedStorage:FindFirstChild("AnubisCoinShop_RE", true)
+        local submitRemote = gameEvents:FindFirstChild("AnubisCoinShopSubmitAllHieroglyphicFruits", true)
+            or ReplicatedStorage:FindFirstChild("AnubisCoinShopSubmitAllHieroglyphicFruits", true)
 
-        if anubisRemote and anubisRemote:IsA("RemoteEvent") then
-            anubisRemote:FireServer("SubmitAllHieroglyphic")
+        if submitRemote and submitRemote:IsA("RemoteEvent") then
+            submitRemote:FireServer()
         end
     end)
 end
@@ -1562,18 +1562,15 @@ Fn14("Auto Buy Anubis Coin Shop", function()
     end
 end)
 
-task.spawn(function()
-    while task.wait(0.1) do
-        pcall(function()
-            if not enabled["Submit All Hieroglyphic Fruit"] and not AnubisCoinShopState.SubmitAllHieroglyphic then
-                return
-            end
-            if type(fn15) == "function" and fn15() then
-                return
-            end
-            TriggerAnubisSubmitAll()
-        end)
+Fn14("Submit All Hieroglyphic Fruits", function()
+    if not enabled["Submit All Hieroglyphic Fruit"] and not AnubisCoinShopState.SubmitAllHieroglyphic then
+        return
     end
+    if type(fn15) == "function" and fn15() then
+        return
+    end
+    TriggerAnubisSubmitAll()
+    task.wait(2)
 end)
 
 local function ResolveStockArg(scrollFrame, itemName)
