@@ -96,7 +96,6 @@ local AnubisCoinShopItems = {
     "Hiero Scorpion"
 }
 
--- Daftar manual khusus Shop Egg (digabung dengan hasil scan otomatis PetShop_UI)
 local ShopEggManualItems = {
     "Common Egg",
     "Uncommon Egg",
@@ -107,6 +106,7 @@ local ShopEggManualItems = {
     "Jungle Egg"
 }
 
+local MAX_ANUBIS_SELL_DISTANCE = 15
 local popupRainbowGradients = {}
 
 -- =========================================================================
@@ -430,15 +430,62 @@ local function TriggerAnubisBuy(itemName)
     end
 end
 
+local function IsNearAnubisTrader(maxDist)
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then
+        return false
+    end
+
+    local trader = workspace:FindFirstChild("Interaction")
+        and workspace.Interaction:FindFirstChild("AnubisEventModel")
+        and workspace.Interaction.AnubisEventModel:FindFirstChild("Trader")
+
+    if trader then
+        local pos = trader:IsA("BasePart") and trader.Position or trader:GetPivot().Position
+        return (hrp.Position - pos).Magnitude <= (maxDist or MAX_ANUBIS_SELL_DISTANCE)
+    end
+
+    return false
+end
+
+local function IsSubmitAllHieroglyphicEnabled()
+    return enabled["Submit All Hieroglyphic Fruit"] == true
+        or AnubisCoinShopState.SubmitAllHieroglyphic == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AnubisCoinBuy and getgenv().ZedHubConfig.AnubisCoinBuy.SubmitAllHieroglyphic == true)
+end
+
 local function TriggerAnubisSubmitAll()
-    pcall(function()
+    if not IsSubmitAllHieroglyphicEnabled() then
+        return false
+    end
+
+    if not IsNearAnubisTrader(MAX_ANUBIS_SELL_DISTANCE) then
+        return false
+    end
+
+    local okSell, sellRemote = pcall(function()
+        return ReplicatedStorage.GameEvents.Events.AnubisEvent.AnubisCoinsSell.Sell
+    end)
+
+    if okSell and sellRemote and sellRemote:IsA("RemoteEvent") then
+        local fired = pcall(function()
+            sellRemote:FireServer("SellAll")
+        end)
+        if fired then
+            return true
+        end
+    end
+
+    local fallbackOk = pcall(function()
         local submitRemote = gameEvents:FindFirstChild("AnubisCoinShopSubmitAllHieroglyphicFruits", true)
             or ReplicatedStorage:FindFirstChild("AnubisCoinShopSubmitAllHieroglyphicFruits", true)
-
         if submitRemote and submitRemote:IsA("RemoteEvent") then
             submitRemote:FireServer()
         end
     end)
+
+    return fallbackOk
 end
 
 local scannedFruits = {}
@@ -1486,7 +1533,7 @@ Instance.new("UICorner", ClickBtn).CornerRadius = UDim.new(0, 4)
 -- =========================================================================
 local Fn14 = function(optionName, callback)
     task.spawn(function()
-        while task.wait(0.5) do
+        while ScreenGui and ScreenGui.Parent and task.wait(0.5) do
             pcall(function()
                 if callback then
                     callback()
@@ -1562,15 +1609,17 @@ Fn14("Auto Buy Anubis Coin Shop", function()
     end
 end)
 
-Fn14("Submit All Hieroglyphic Fruits", function()
-    if not enabled["Submit All Hieroglyphic Fruit"] and not AnubisCoinShopState.SubmitAllHieroglyphic then
-        return
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsSubmitAllHieroglyphicEnabled() then
+            if not (type(fn15) == "function" and fn15()) then
+                pcall(TriggerAnubisSubmitAll)
+            end
+            task.wait(2)
+        else
+            task.wait(0.5)
+        end
     end
-    if type(fn15) == "function" and fn15() then
-        return
-    end
-    TriggerAnubisSubmitAll()
-    task.wait(2)
 end)
 
 local function ResolveStockArg(scrollFrame, itemName)
@@ -1675,7 +1724,7 @@ local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode)
 end
 
 task.spawn(function()
-    while task.wait(0.5) do
+    while ScreenGui and ScreenGui.Parent and task.wait(0.5) do
         pcall(function()
             if getgenv().ZedHubConfig.FallMarketBuy.Active then
                 for _, v_6 in ipairs(getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items) do
