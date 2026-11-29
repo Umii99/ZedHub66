@@ -431,20 +431,14 @@ local function TriggerAnubisBuy(itemName)
 end
 
 local function TriggerAnubisSubmitAll()
-    local anubisRemote = gameEvents:FindFirstChild("AnubisCoinShopService_RE", true)
-        or ReplicatedStorage:FindFirstChild("AnubisCoinShopService_RE", true)
+    pcall(function()
+        local anubisRemote = gameEvents:FindFirstChild("AnubisCoinShopService_RE", true)
+            or ReplicatedStorage:FindFirstChild("AnubisCoinShopService_RE", true)
 
-    if anubisRemote and anubisRemote:IsA("RemoteEvent") then
-        anubisRemote:FireServer("SubmitAll")
-        return
-    end
-
-    local eventsFolder = gameEvents:FindFirstChild("Events")
-    local anubisEvent = eventsFolder and eventsFolder:FindFirstChild("AnubisCoinShop")
-    local submitRemote = anubisEvent and anubisEvent:FindFirstChild("SubmitAllHieroglyphicPlants")
-    if submitRemote and submitRemote:IsA("RemoteEvent") then
-        submitRemote:FireServer()
-    end
+        if anubisRemote and anubisRemote:IsA("RemoteEvent") then
+            anubisRemote:FireServer("SubmitAll")
+        end
+    end)
 end
 
 local scannedFruits = {}
