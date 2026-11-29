@@ -107,6 +107,8 @@ local ShopEggManualItems = {
     "Jungle Egg"
 }
 
+local popupRainbowGradients = {}
+
 -- =========================================================================
 -- HELPER & SCANNER (FILTER KHUSUS SEED / EGG / GEAR)
 -- =========================================================================
@@ -650,13 +652,13 @@ FloatingBtn.Parent = ScreenGui
 FloatingBtn.BackgroundColor3 = Color3.fromRGB(11, 17, 30)
 FloatingBtn.BorderSizePixel = 0
 FloatingBtn.Position = UDim2.new(0, 15, 0, 15)
-FloatingBtn.Size = UDim2.new(0, 112, 0, 36)
+FloatingBtn.Size = UDim2.new(0, 126, 0, 40)
 FloatingBtn.Visible = false
 FloatingBtn.ZIndex = 2
 FloatingBtn.Font = Enum.Font.GothamBold
 FloatingBtn.Text = "🪐 ZedHub"
 FloatingBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
-FloatingBtn.TextSize = 14
+FloatingBtn.TextSize = 15
 Instance.new("UICorner", FloatingBtn).CornerRadius = UDim.new(0, 8)
 
 local FloatingShadow = Instance.new("Frame")
@@ -1092,7 +1094,7 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     dropArrow.ZIndex = 9
 
     local popupOverlay = Instance.new("Frame", ScreenGui)
-    popupOverlay.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+    popupOverlay.BackgroundColor3 = Color3.fromRGB(76, 29, 149)
     popupOverlay.BackgroundTransparency = 0.05
     popupOverlay.Size = UDim2.new(0, 285, 0, 275)
     popupOverlay.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -1102,11 +1104,16 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     Instance.new("UICorner", popupOverlay).CornerRadius = UDim.new(0, 8)
 
     local popupStroke = Instance.new("UIStroke", popupOverlay)
-    popupStroke.Color = Color3.fromRGB(59, 130, 246)
-    popupStroke.Thickness = 1.5
+    popupStroke.Color = Color3.fromRGB(255, 255, 255)
+    popupStroke.Thickness = 2
+
+    local popupRainbowGrad = Instance.new("UIGradient")
+    popupRainbowGrad.Color = RainbowShadowGradient.Color
+    popupRainbowGrad.Parent = popupStroke
+    table.insert(popupRainbowGradients, popupRainbowGrad)
 
     local popupHeader = Instance.new("Frame", popupOverlay)
-    popupHeader.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+    popupHeader.BackgroundColor3 = Color3.fromRGB(107, 33, 168)
     popupHeader.Size = UDim2.new(1, 0, 0, 32)
     popupHeader.ZIndex = 11
     Instance.new("UICorner", popupHeader).CornerRadius = UDim.new(0, 8)
@@ -1139,14 +1146,14 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     pbPadding.PaddingBottom = UDim.new(0, 8)
 
     local searchBox = Instance.new("TextBox", popupBody)
-    searchBox.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
-    searchBox.BackgroundTransparency = 0.3
+    searchBox.BackgroundColor3 = Color3.fromRGB(88, 28, 135)
+    searchBox.BackgroundTransparency = 0.25
     searchBox.Size = UDim2.new(1, 0, 0, 28)
     searchBox.Font = Enum.Font.Gotham
     searchBox.PlaceholderText = "🔍 Search item..."
     searchBox.Text = ""
     searchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-    searchBox.PlaceholderColor3 = Color3.fromRGB(160, 185, 220)
+    searchBox.PlaceholderColor3 = Color3.fromRGB(233, 213, 255)
     searchBox.TextSize = 13
     searchBox.ZIndex = 12
     Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 4)
@@ -1201,8 +1208,8 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
             local isSelected = table.find(selectedItems, itemName) ~= nil
 
             local itemRow = Instance.new("TextButton", listContainer)
-            itemRow.BackgroundColor3 = isSelected and Color3.fromRGB(59, 130, 246) or Color3.fromRGB(30, 41, 59)
-            itemRow.BackgroundTransparency = isSelected and 0.1 or 0.4
+            itemRow.BackgroundColor3 = isSelected and Color3.fromRGB(168, 85, 247) or Color3.fromRGB(91, 33, 182)
+            itemRow.BackgroundTransparency = isSelected and 0.1 or 0.35
             itemRow.Size = UDim2.new(1, 0, 0, 28)
             itemRow.AutoButtonColor = false
             itemRow.Font = Enum.Font.GothamBold
@@ -1219,13 +1226,13 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
                 local idx = table.find(selectedItems, itemName)
                 if not idx then
                     isSelected = true
-                    itemRow.BackgroundColor3 = Color3.fromRGB(59, 130, 246)
+                    itemRow.BackgroundColor3 = Color3.fromRGB(168, 85, 247)
                     itemRow.BackgroundTransparency = 0.1
                     table.insert(selectedItems, itemName)
                 else
                     isSelected = false
-                    itemRow.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
-                    itemRow.BackgroundTransparency = 0.4
+                    itemRow.BackgroundColor3 = Color3.fromRGB(91, 33, 182)
+                    itemRow.BackgroundTransparency = 0.35
                     table.remove(selectedItems, idx)
                 end
 
@@ -1723,6 +1730,12 @@ RunService.RenderStepped:Connect(function(deltaTime)
     FloatingStrokeGradient.Rotation = rainbowAngle
     FloatingShadowGradient.Rotation = rainbowAngle
 
+    for _, grad in ipairs(popupRainbowGradients) do
+        if grad and grad.Parent then
+            grad.Rotation = rainbowAngle
+        end
+    end
+
     if RainbowShadow and MainFrame then
         RainbowShadow.Visible = MainFrame.Visible
         RainbowShadow.Position = MainFrame.Position
@@ -1769,7 +1782,50 @@ MinimizeBtn.MouseButton1Click:Connect(function()
     FloatingShadow.Visible = true
 end)
 
+local floatDragging, floatDragStart, floatStartPos, floatMoved
+FloatingBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        floatDragging = true
+        floatMoved = false
+        floatDragStart = input.Position
+        floatStartPos = FloatingBtn.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if floatDragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - floatDragStart
+        if delta.Magnitude > 5 then
+            floatMoved = true
+        end
+        FloatingBtn.Position = UDim2.new(
+            floatStartPos.X.Scale,
+            floatStartPos.X.Offset + delta.X,
+            floatStartPos.Y.Scale,
+            floatStartPos.Y.Offset + delta.Y
+        )
+        if FloatingShadow then
+            FloatingShadow.Position = UDim2.new(
+                FloatingBtn.Position.X.Scale,
+                FloatingBtn.Position.X.Offset - 4,
+                FloatingBtn.Position.Y.Scale,
+                FloatingBtn.Position.Y.Offset - 4
+            )
+        end
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        floatDragging = false
+    end
+end)
+
 FloatingBtn.MouseButton1Click:Connect(function()
+    if floatMoved then
+        floatMoved = false
+        return
+    end
     MainFrame.Visible = true
     RainbowShadow.Visible = true
     FloatingBtn.Visible = false
