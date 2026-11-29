@@ -436,7 +436,7 @@ local function TriggerAnubisSubmitAll()
             or ReplicatedStorage:FindFirstChild("AnubisCoinShop_RE", true)
 
         if anubisRemote and anubisRemote:IsA("RemoteEvent") then
-            anubisRemote:FireServer("SubmitAll")
+            anubisRemote:FireServer("SubmitAllHieroglyphic")
         end
     end)
 end
