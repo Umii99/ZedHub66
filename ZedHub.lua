@@ -1670,35 +1670,47 @@ local function FireOriginalShopRemote(remoteName, passShopArg, stockVal)
     pcall(function()
         if remote:IsA("RemoteEvent") then
             if passShopArg then
-                remote:FireServer("Shop", stockVal)
+                remote:FireServer(remote, "Shop", stockVal)
             else
-                remote:FireServer(stockVal)
+                remote:FireServer(remote, stockVal)
             end
         elseif remote:IsA("RemoteFunction") then
             if passShopArg then
-                remote:InvokeServer("Shop", stockVal)
+                remote:InvokeServer(remote, "Shop", stockVal)
             else
-                remote:InvokeServer(stockVal)
+                remote:InvokeServer(remote, stockVal)
             end
         end
     end)
+end
+
+local function ResolveStockValue(shopMod, scrollFrame, itemName)
+    if shopMod and type(shopMod.GetStockGeneric) == "function" then
+        if scrollFrame then
+            local ok, res = pcall(shopMod.GetStockGeneric, scrollFrame, "Normal", itemName)
+            if ok and res ~= nil and res ~= false and res ~= "" then
+                return res
+            end
+        end
+        local okFallback, resFallback = pcall(shopMod.GetStockGeneric, nil, "Normal", itemName)
+        if okFallback and resFallback ~= nil and resFallback ~= false and resFallback ~= "" then
+            return resFallback
+        end
+    end
+    return nil
 end
 
 local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode, waitAfter)
     if not cfg or (not cfg.Active and not cfg.BuyAll) then return end
 
     local shopMod = GetActiveShopModule()
-    if not shopMod then return end
-
     local _, scrollFrame = GetShopScrollingFrame(guiName)
-    if not scrollFrame then return end
-
     local fallbackList = (scanMode == "egg") and ShopEggManualItems or {}
     local scannedItems = ScanShopItems(guiName, fallbackList, scanMode)
 
     if cfg.BuyAll then
-        local okNo, stockNo = pcall(shopMod.GetStockGeneric, scrollFrame, "Normal", "no")
-        if okNo and stockNo then
+        local stockNo = ResolveStockValue(shopMod, scrollFrame, "no")
+        if stockNo then
             FireOriginalShopRemote(remoteName, passShopArg, stockNo)
         end
 
@@ -1707,16 +1719,16 @@ local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode, w
             if not cfg.BuyAll then break end
             if type(scannedItem) == "string" and scannedItem ~= "" and not tried[scannedItem] then
                 tried[scannedItem] = true
-                local okItem, stockItem = pcall(shopMod.GetStockGeneric, scrollFrame, "Normal", scannedItem)
-                if okItem and stockItem then
+                local stockItem = ResolveStockValue(shopMod, scrollFrame, scannedItem)
+                if stockItem then
                     FireOriginalShopRemote(remoteName, passShopArg, stockItem)
                 end
 
                 local stripped = scannedItem:gsub("%s+[Ss]eed$", "")
                 if stripped ~= scannedItem and not tried[stripped] then
                     tried[stripped] = true
-                    local okStrip, stockStrip = pcall(shopMod.GetStockGeneric, scrollFrame, "Normal", stripped)
-                    if okStrip and stockStrip then
+                    local stockStrip = ResolveStockValue(shopMod, scrollFrame, stripped)
+                    if stockStrip then
                         FireOriginalShopRemote(remoteName, passShopArg, stockStrip)
                     end
                 end
@@ -1767,8 +1779,8 @@ local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode, w
 
         for _, targetName in ipairs(targetsToCheck) do
             if not cfg.Active then break end
-            local ok, stockVal = pcall(shopMod.GetStockGeneric, scrollFrame, "Normal", targetName)
-            if ok and stockVal then
+            local stockVal = ResolveStockValue(shopMod, scrollFrame, targetName)
+            if stockVal then
                 FireOriginalShopRemote(remoteName, passShopArg, stockVal)
             end
         end
@@ -1970,4 +1982,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + 3 Shop Original Pattern + Scanned Items Ready!")
+print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed!")
