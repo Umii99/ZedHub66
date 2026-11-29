@@ -648,16 +648,49 @@ local FloatingBtn = Instance.new("TextButton")
 FloatingBtn.Name = "FloatingBtn"
 FloatingBtn.Parent = ScreenGui
 FloatingBtn.BackgroundColor3 = Color3.fromRGB(11, 17, 30)
-FloatingBtn.BorderColor3 = Color3.fromRGB(59, 130, 246)
-FloatingBtn.BorderSizePixel = 1
+FloatingBtn.BorderSizePixel = 0
 FloatingBtn.Position = UDim2.new(0, 15, 0, 15)
-FloatingBtn.Size = UDim2.new(0, 130, 0, 38)
+FloatingBtn.Size = UDim2.new(0, 112, 0, 36)
 FloatingBtn.Visible = false
+FloatingBtn.ZIndex = 2
 FloatingBtn.Font = Enum.Font.GothamBold
-FloatingBtn.Text = "🪐 ZedHub [Buka]"
-FloatingBtn.TextColor3 = Color3.fromRGB(96, 165, 250)
-FloatingBtn.TextSize = 13.5
+FloatingBtn.Text = "🪐 ZedHub"
+FloatingBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
+FloatingBtn.TextSize = 14
 Instance.new("UICorner", FloatingBtn).CornerRadius = UDim.new(0, 8)
+
+local FloatingShadow = Instance.new("Frame")
+FloatingShadow.Name = "FloatingShadow"
+FloatingShadow.Parent = ScreenGui
+FloatingShadow.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+FloatingShadow.BackgroundTransparency = 0.55
+FloatingShadow.BorderSizePixel = 0
+FloatingShadow.Position = UDim2.new(0, 11, 0, 11)
+FloatingShadow.Size = UDim2.new(0, FloatingBtn.Size.X.Offset + 8, 0, FloatingBtn.Size.Y.Offset + 8)
+FloatingShadow.Visible = false
+FloatingShadow.ZIndex = 1
+Instance.new("UICorner", FloatingShadow).CornerRadius = UDim.new(0, 11)
+
+local FloatingShadowGradient = Instance.new("UIGradient")
+FloatingShadowGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 70, 70)),
+    ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 190, 50)),
+    ColorSequenceKeypoint.new(0.34, Color3.fromRGB(80, 255, 130)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(50, 190, 255)),
+    ColorSequenceKeypoint.new(0.67, Color3.fromRGB(145, 95, 255)),
+    ColorSequenceKeypoint.new(0.84, Color3.fromRGB(255, 85, 195)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 70)),
+})
+FloatingShadowGradient.Parent = FloatingShadow
+
+local FloatingStroke = Instance.new("UIStroke")
+FloatingStroke.Parent = FloatingBtn
+FloatingStroke.Color = Color3.fromRGB(255, 255, 255)
+FloatingStroke.Thickness = 2
+
+local FloatingStrokeGradient = Instance.new("UIGradient")
+FloatingStrokeGradient.Color = FloatingShadowGradient.Color
+FloatingStrokeGradient.Parent = FloatingStroke
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
@@ -1687,10 +1720,22 @@ RunService.RenderStepped:Connect(function(deltaTime)
     rainbowAngle = (rainbowAngle + (deltaTime * 95)) % 360
     RainbowStrokeGradient.Rotation = rainbowAngle
     RainbowShadowGradient.Rotation = rainbowAngle
+    FloatingStrokeGradient.Rotation = rainbowAngle
+    FloatingShadowGradient.Rotation = rainbowAngle
 
     if RainbowShadow and MainFrame then
         RainbowShadow.Visible = MainFrame.Visible
         RainbowShadow.Position = MainFrame.Position
+    end
+
+    if FloatingShadow and FloatingBtn then
+        FloatingShadow.Visible = FloatingBtn.Visible
+        FloatingShadow.Position = UDim2.new(
+            FloatingBtn.Position.X.Scale,
+            FloatingBtn.Position.X.Offset - 4,
+            FloatingBtn.Position.Y.Scale,
+            FloatingBtn.Position.Y.Offset - 4
+        )
     end
 
     if FPSLabel and FPSLabel.Parent then
@@ -1721,12 +1766,14 @@ MinimizeBtn.MouseButton1Click:Connect(function()
     MainFrame.Visible = false
     RainbowShadow.Visible = false
     FloatingBtn.Visible = true
+    FloatingShadow.Visible = true
 end)
 
 FloatingBtn.MouseButton1Click:Connect(function()
     MainFrame.Visible = true
     RainbowShadow.Visible = true
     FloatingBtn.Visible = false
+    FloatingShadow.Visible = false
 end)
 
 CloseBtn.MouseButton1Click:Connect(function()
