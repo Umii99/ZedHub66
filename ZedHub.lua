@@ -76,6 +76,17 @@ local enabled = {
     ["Delay To Sell Inventory"] = 1,
 }
 
+local function SetShopFlag(shopKey, fieldKey, state)
+    getgenv().ZedHubConfig = getgenv().ZedHubConfig or {}
+    getgenv().ZedHubConfig.MainShopBuy = getgenv().ZedHubConfig.MainShopBuy or {}
+    getgenv().ZedHubConfig.MainShopBuy[shopKey] = getgenv().ZedHubConfig.MainShopBuy[shopKey] or {
+        Active = false,
+        BuyAll = false,
+        Items = {}
+    }
+    getgenv().ZedHubConfig.MainShopBuy[shopKey][fieldKey] = (state == true)
+end
+
 local AnubisCoinShopState = {
     Active = false,
     SelectedItems = {},
@@ -1424,8 +1435,8 @@ CreateSelectedDropdown(SecAnubisCoinShop, "Anubis Coin Shop", AnubisCoinShopItem
     enabled["AnubisCoin"] = selectedItems
 end)
 CreateActionToggle(SecAnubisCoinShop, "Auto Buy Anubis Coin Shop", function(state)
-    AnubisCoinShopState.Active = state
-    getgenv().ZedHubConfig.AnubisCoinBuy.Active = state
+    AnubisCoinShopState.Active = (state == true)
+    getgenv().ZedHubConfig.AnubisCoinBuy.Active = (state == true)
 end)
 CreateToggle(SecAnubisCoinShop, "Submit All Hieroglyphic Fruit", function(state)
     AnubisCoinShopState.SubmitAllHieroglyphic = state
@@ -1448,24 +1459,24 @@ local _, RefreshSeedScan = CreateSelectedDropdown(SecShopSeed, "Shop Seed List",
     getgenv().ZedHubConfig.MainShopBuy.MainSeed.Items = items
     enabled["Select Seed "] = items
 end, "Seed_Shop", "seed")
-CreateActionToggle(SecShopSeed, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainSeed.Active = state end)
-CreateActionToggle(SecShopSeed, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainSeed.BuyAll = state end)
+CreateActionToggle(SecShopSeed, "Auto Buy (Selected)", function(state) SetShopFlag("MainSeed", "Active", state) end)
+CreateActionToggle(SecShopSeed, "Auto Buy All", function(state) SetShopFlag("MainSeed", "BuyAll", state) end)
 
 local SecShopEgg = CreateAccordionSection(TabShop, "SHOP EGG")
 local _, RefreshEggScan = CreateSelectedDropdown(SecShopEgg, "Shop Egg List", ShopEggManualItems, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items
     enabled["Select Eggs  "] = items
 end, "PetShop_UI", "egg")
-CreateActionToggle(SecShopEgg, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainEgg.Active = state end)
-CreateActionToggle(SecShopEgg, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainEgg.BuyAll = state end)
+CreateActionToggle(SecShopEgg, "Auto Buy (Selected)", function(state) SetShopFlag("MainEgg", "Active", state) end)
+CreateActionToggle(SecShopEgg, "Auto Buy All", function(state) SetShopFlag("MainEgg", "BuyAll", state) end)
 
 local SecShopGear = CreateAccordionSection(TabShop, "SHOP GEAR")
 local _, RefreshGearScan = CreateSelectedDropdown(SecShopGear, "Shop Gear List", {}, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainGear.Items = items
     enabled["Select Gears"] = items
 end, "Gear_Shop", "gear")
-CreateActionToggle(SecShopGear, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainGear.Active = state end)
-CreateActionToggle(SecShopGear, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainGear.BuyAll = state end)
+CreateActionToggle(SecShopGear, "Auto Buy (Selected)", function(state) SetShopFlag("MainGear", "Active", state) end)
+CreateActionToggle(SecShopGear, "Auto Buy All", function(state) SetShopFlag("MainGear", "BuyAll", state) end)
 
 task.defer(function()
     pcall(function()
@@ -1982,4 +1993,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed!")
+print("ZedHub Purple Dahlia Transparent UI + 3 Shop SetShopFlag Ready!")
