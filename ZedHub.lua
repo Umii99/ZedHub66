@@ -430,6 +430,23 @@ local function TriggerAnubisBuy(itemName)
     end
 end
 
+local function TriggerAnubisSubmitAll()
+    local anubisRemote = gameEvents:FindFirstChild("AnubisCoinShopService_RE", true)
+        or ReplicatedStorage:FindFirstChild("AnubisCoinShopService_RE", true)
+
+    if anubisRemote and anubisRemote:IsA("RemoteEvent") then
+        anubisRemote:FireServer("SubmitAll")
+        return
+    end
+
+    local eventsFolder = gameEvents:FindFirstChild("Events")
+    local anubisEvent = eventsFolder and eventsFolder:FindFirstChild("AnubisCoinShop")
+    local submitRemote = anubisEvent and anubisEvent:FindFirstChild("SubmitAllHieroglyphicPlants")
+    if submitRemote and submitRemote:IsA("RemoteEvent") then
+        submitRemote:FireServer()
+    end
+end
+
 local scannedFruits = {}
 local scannedMutations = {}
 local scannedVariants = {"Normal", "Silver", "Gold", "Rainbow"}
@@ -1551,20 +1568,18 @@ Fn14("Auto Buy Anubis Coin Shop", function()
     end
 end)
 
-Fn14("Submit All Hieroglyphic Fruit", function()
-    if not enabled["Submit All Hieroglyphic Fruit"] and not AnubisCoinShopState.SubmitAllHieroglyphic then
-        return
+task.spawn(function()
+    while task.wait(0.1) do
+        pcall(function()
+            if not enabled["Submit All Hieroglyphic Fruit"] and not AnubisCoinShopState.SubmitAllHieroglyphic then
+                return
+            end
+            if type(fn15) == "function" and fn15() then
+                return
+            end
+            TriggerAnubisSubmitAll()
+        end)
     end
-    if type(fn15) == "function" and fn15() then
-        return
-    end
-    local eventsFolder = gameEvents:FindFirstChild("Events")
-    local anubisEvent = eventsFolder and eventsFolder:FindFirstChild("AnubisCoinShop")
-    local submitRemote = anubisEvent and anubisEvent:FindFirstChild("SubmitAllHieroglyphicPlants")
-    if submitRemote and submitRemote:IsA("RemoteEvent") then
-        submitRemote:FireServer()
-    end
-    task.wait(2)
 end)
 
 local function ResolveStockArg(scrollFrame, itemName)
