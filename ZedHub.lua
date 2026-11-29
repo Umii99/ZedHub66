@@ -441,12 +441,12 @@ local function IsNearAnubisTrader(maxDist)
         and workspace.Interaction:FindFirstChild("AnubisEventModel")
         and workspace.Interaction.AnubisEventModel:FindFirstChild("Trader")
 
-    if trader then
-        local pos = trader:IsA("BasePart") and trader.Position or trader:GetPivot().Position
-        return (hrp.Position - pos).Magnitude <= (maxDist or MAX_ANUBIS_SELL_DISTANCE)
+    if not trader then
+        return false
     end
 
-    return false
+    local pos = trader:IsA("BasePart") and trader.Position or trader:GetPivot().Position
+    return (hrp.Position - pos).Magnitude <= (maxDist or MAX_ANUBIS_SELL_DISTANCE)
 end
 
 local function IsSubmitAllHieroglyphicEnabled()
@@ -464,28 +464,18 @@ local function TriggerAnubisSubmitAll()
         return false
     end
 
-    local okSell, sellRemote = pcall(function()
+    local ok, remote = pcall(function()
         return ReplicatedStorage.GameEvents.Events.AnubisEvent.AnubisCoinsSell.Sell
     end)
 
-    if okSell and sellRemote and sellRemote:IsA("RemoteEvent") then
-        local fired = pcall(function()
-            sellRemote:FireServer("SellAll")
+    if ok and remote and remote:IsA("RemoteEvent") then
+        local sent = pcall(function()
+            remote:FireServer("SellAll")
         end)
-        if fired then
-            return true
-        end
+        return sent
     end
 
-    local fallbackOk = pcall(function()
-        local submitRemote = gameEvents:FindFirstChild("AnubisCoinShopSubmitAllHieroglyphicFruits", true)
-            or ReplicatedStorage:FindFirstChild("AnubisCoinShopSubmitAllHieroglyphicFruits", true)
-        if submitRemote and submitRemote:IsA("RemoteEvent") then
-            submitRemote:FireServer()
-        end
-    end)
-
-    return fallbackOk
+    return false
 end
 
 local scannedFruits = {}
