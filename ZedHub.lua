@@ -96,6 +96,17 @@ local AnubisCoinShopItems = {
     "Hiero Scorpion"
 }
 
+-- Daftar manual khusus Shop Egg (digabung dengan hasil scan otomatis PetShop_UI)
+local ShopEggManualItems = {
+    "Common Egg",
+    "Uncommon Egg",
+    "Rare Egg",
+    "Legendary Egg",
+    "Mythical Egg",
+    "Bug Egg",
+    "Jungle Egg"
+}
+
 -- =========================================================================
 -- HELPER & SCANNER (FILTER KHUSUS SEED / EGG / GEAR)
 -- =========================================================================
@@ -286,6 +297,15 @@ local function ScanShopItems(uiFrameName, fallbackItems, scanMode)
         if type(name) ~= "string" then return end
         local clean = StipFlavourText(name) or name
         clean = clean:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
+
+        if scanMode == "egg" and fallbackItems and table.find(fallbackItems, name) then
+            local key = CanonicalItemKey(clean)
+            if key ~= "" and not seen[key] then
+                seen[key] = true
+                table.insert(result, clean)
+            end
+            return
+        end
 
         if IsBlockedShopLabel(clean, isAnubisScan, isSeedScan) then
             return
@@ -1316,7 +1336,7 @@ CreateActionToggle(SecShopSeed, "Auto Buy (Selected)", function(state) getgenv()
 CreateActionToggle(SecShopSeed, "Auto Buy All", function(state) getgenv().ZedHubConfig.MainShopBuy.MainSeed.BuyAll = state end)
 
 local SecShopEgg = CreateAccordionSection(TabShop, "SHOP EGG")
-local _, RefreshEggScan = CreateSelectedDropdown(SecShopEgg, "Shop Egg List", {}, function(items)
+local _, RefreshEggScan = CreateSelectedDropdown(SecShopEgg, "Shop Egg List", ShopEggManualItems, function(items)
     getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items = items
 end, "PetShop_UI", "egg")
 CreateActionToggle(SecShopEgg, "Auto Buy (Selected)", function(state) getgenv().ZedHubConfig.MainShopBuy.MainEgg.Active = state end)
@@ -1540,7 +1560,8 @@ local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode)
     if not cfg or (not cfg.Active and not cfg.BuyAll) then return end
 
     local _, scrollFrame = GetShopScrollingFrame(guiName)
-    local scannedItems = ScanShopItems(guiName, {}, scanMode)
+    local fallbackList = (scanMode == "egg") and ShopEggManualItems or {}
+    local scannedItems = ScanShopItems(guiName, fallbackList, scanMode)
     local remote = FindShopRemote(remoteName)
     if not remote then return end
 
