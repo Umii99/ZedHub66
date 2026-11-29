@@ -1681,15 +1681,15 @@ local function FireOriginalShopRemote(remoteName, passShopArg, stockVal)
     pcall(function()
         if remote:IsA("RemoteEvent") then
             if passShopArg then
-                remote:FireServer(remote, "Shop", stockVal)
+                remote:FireServer("Shop", stockVal)
             else
-                remote:FireServer(remote, stockVal)
+                remote:FireServer(stockVal)
             end
         elseif remote:IsA("RemoteFunction") then
             if passShopArg then
-                remote:InvokeServer(remote, "Shop", stockVal)
+                remote:InvokeServer("Shop", stockVal)
             else
-                remote:InvokeServer(remote, stockVal)
+                remote:InvokeServer(stockVal)
             end
         end
     end)
@@ -1993,4 +1993,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + 3 Shop SetShopFlag Ready!")
+print("ZedHub Purple Dahlia Transparent UI + 3 Shop Restored Ready!")
