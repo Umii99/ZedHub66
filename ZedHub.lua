@@ -814,6 +814,7 @@ local MinimizeBtn = Instance.new("TextButton")
 MinimizeBtn.Parent = TopBar
 MinimizeBtn.BackgroundColor3 = DahliaBgRow
 MinimizeBtn.BackgroundTransparency = 0.35
+MinimizeBtn.BorderSizePixel = 0
 MinimizeBtn.Position = UDim2.new(1, -58, 0.5, -10)
 MinimizeBtn.Size = UDim2.new(0, 20, 0, 20)
 MinimizeBtn.Font = Enum.Font.GothamBold
@@ -827,7 +828,6 @@ local CloseBtn = Instance.new("TextButton")
 CloseBtn.Parent = TopBar
 CloseBtn.BackgroundColor3 = Color3.fromRGB(219, 39, 119)
 CloseBtn.BackgroundTransparency = 0.2
-MinimizeBtn.BorderSizePixel = 0
 CloseBtn.BorderSizePixel = 0
 CloseBtn.Position = UDim2.new(1, -34, 0.5, -10)
 CloseBtn.Size = UDim2.new(0, 20, 0, 20)
@@ -1638,14 +1638,15 @@ task.spawn(function()
 end)
 
 local function ResolveStockArg(scrollFrame, itemName)
-    if scrollFrame and type(shop.GetStockGeneric) == "function" then
-        local ok, res = pcall(shop.GetStockGeneric, scrollFrame, "Normal", itemName)
+    local activeShop = rawget(getgenv(), "shop") or shop
+    if scrollFrame and activeShop and type(activeShop.GetStockGeneric) == "function" then
+        local ok, res = pcall(activeShop.GetStockGeneric, scrollFrame, "Normal", itemName)
         if ok and res ~= nil and res ~= "" then
             return res
         end
         local stripped = itemName:gsub("%s+[Ss]eed$", "")
         if stripped ~= itemName then
-            local ok2, res2 = pcall(shop.GetStockGeneric, scrollFrame, "Normal", stripped)
+            local ok2, res2 = pcall(activeShop.GetStockGeneric, scrollFrame, "Normal", stripped)
             if ok2 and res2 ~= nil and res2 ~= "" then
                 return res2
             end
@@ -1654,16 +1655,74 @@ local function ResolveStockArg(scrollFrame, itemName)
     return itemName
 end
 
-local function FindShopRemote(remoteName)
-    local r = gameEvents:FindFirstChild(remoteName, true)
-    if r and r:IsA("RemoteEvent") then
-        return r
+local function FindShopRemotes(remoteName, scanMode)
+    local found = {}
+    local seen = {}
+    local exactLower = tostring(remoteName or ""):lower()
+
+    local function addRemote(obj)
+        if obj and not seen[obj] and (obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction")) then
+            seen[obj] = true
+            table.insert(found, obj)
+        end
     end
-    local r2 = ReplicatedStorage:FindFirstChild(remoteName, true)
-    if r2 and r2:IsA("RemoteEvent") then
-        return r2
+
+    local roots = { gameEvents, ReplicatedStorage }
+    for _, root in ipairs(roots) do
+        if root then
+            local exact = root:FindFirstChild(remoteName, true)
+            addRemote(exact)
+
+            for _, desc in ipairs(root:GetDescendants()) do
+                if desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction") then
+                    local n = desc.Name:lower()
+                    if exactLower ~= "" and n:find(exactLower, 1, true) then
+                        addRemote(desc)
+                    elseif scanMode == "seed" and n:find("seed", 1, true) and (n:find("buy", 1, true) or n:find("shop", 1, true) or n:find("stock", 1, true)) then
+                        addRemote(desc)
+                    elseif scanMode == "egg" and n:find("egg", 1, true) and (n:find("buy", 1, true) or n:find("shop", 1, true) or n:find("stock", 1, true)) then
+                        addRemote(desc)
+                    elseif scanMode == "gear" and n:find("gear", 1, true) and (n:find("buy", 1, true) or n:find("shop", 1, true) or n:find("stock", 1, true)) then
+                        addRemote(desc)
+                    end
+                end
+            end
+        end
     end
-    return nil
+
+    return found
+end
+
+local function InvokeOrFireShopRemote(remote, passShopArg, argVal, itemName)
+    if not remote or argVal == nil or tostring(argVal) == "" then return end
+
+    local function dispatch(fn, ...)
+        pcall(fn, remote, ...)
+    end
+
+    if remote:IsA("RemoteEvent") then
+        if passShopArg then
+            dispatch(remote.FireServer, "Shop", argVal)
+            if tostring(argVal) ~= tostring(itemName) then
+                dispatch(remote.FireServer, "Shop", itemName)
+            end
+            dispatch(remote.FireServer, argVal)
+        else
+            dispatch(remote.FireServer, argVal)
+            if tostring(argVal) ~= tostring(itemName) then
+                dispatch(remote.FireServer, itemName)
+            end
+            dispatch(remote.FireServer, argVal, 1)
+        end
+    elseif remote:IsA("RemoteFunction") then
+        if passShopArg then
+            dispatch(remote.InvokeServer, "Shop", argVal)
+            dispatch(remote.InvokeServer, argVal)
+        else
+            dispatch(remote.InvokeServer, argVal)
+            dispatch(remote.InvokeServer, argVal, 1)
+        end
+    end
 end
 
 local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode)
@@ -1672,12 +1731,13 @@ local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode)
     local _, scrollFrame = GetShopScrollingFrame(guiName)
     local fallbackList = (scanMode == "egg") and ShopEggManualItems or {}
     local scannedItems = ScanShopItems(guiName, fallbackList, scanMode)
-    local remote = FindShopRemote(remoteName)
-    if not remote then return end
+    local remotes = FindShopRemotes(remoteName, scanMode)
+    if #remotes == 0 then return end
 
     local function fireBuy(itemName)
         if not itemName or itemName == "" then return end
 
+        local resolved = ResolveStockArg(scrollFrame, itemName)
         local candidates = {}
         local seenArgs = {}
         local function addArg(val)
@@ -1687,21 +1747,18 @@ local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode)
             end
         end
 
-        addArg(ResolveStockArg(scrollFrame, itemName))
+        addArg(resolved)
         addArg(itemName)
         local noSeedSuffix = itemName:gsub("%s+[Ss]eed$", "")
         if noSeedSuffix ~= itemName then
             addArg(noSeedSuffix)
         end
 
-        for _, argVal in ipairs(candidates) do
-            pcall(function()
-                if passShopArg then
-                    remote:FireServer("Shop", argVal)
-                else
-                    remote:FireServer(argVal)
-                end
-            end)
+        for _, remote in ipairs(remotes) do
+            for _, argVal in ipairs(candidates) do
+                InvokeOrFireShopRemote(remote, passShopArg, argVal, itemName)
+                task.wait(0.04)
+            end
         end
         task.wait(0.12)
     end
@@ -1929,4 +1986,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + Anubis Multi-Select + 3 Shop Category Scan Loaded!")
+print("ZedHub Purple Dahlia Transparent UI + 3 Shop Auto Buy Fixed!")
