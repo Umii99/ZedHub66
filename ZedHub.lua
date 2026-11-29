@@ -106,7 +106,6 @@ local ShopEggManualItems = {
     "Jungle Egg"
 }
 
-local MAX_ANUBIS_SELL_DISTANCE = 15
 local popupRainbowGradients = {}
 
 -- =========================================================================
@@ -430,25 +429,6 @@ local function TriggerAnubisBuy(itemName)
     end
 end
 
-local function IsNearAnubisTrader(maxDist)
-    local char = LocalPlayer.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    if not hrp then
-        return false
-    end
-
-    local trader = workspace:FindFirstChild("Interaction")
-        and workspace.Interaction:FindFirstChild("AnubisEventModel")
-        and workspace.Interaction.AnubisEventModel:FindFirstChild("Trader")
-
-    if not trader then
-        return false
-    end
-
-    local pos = trader:IsA("BasePart") and trader.Position or trader:GetPivot().Position
-    return (hrp.Position - pos).Magnitude <= (maxDist or MAX_ANUBIS_SELL_DISTANCE)
-end
-
 local function IsSubmitAllHieroglyphicEnabled()
     return enabled["Submit All Hieroglyphic Fruit"] == true
         or AnubisCoinShopState.SubmitAllHieroglyphic == true
@@ -460,22 +440,19 @@ local function TriggerAnubisSubmitAll()
         return false
     end
 
-    if not IsNearAnubisTrader(MAX_ANUBIS_SELL_DISTANCE) then
-        return false
-    end
-
     local ok, remote = pcall(function()
         return ReplicatedStorage.GameEvents.Events.AnubisEvent.AnubisCoinsSell.Sell
     end)
 
-    if ok and remote and remote:IsA("RemoteEvent") then
-        local sent = pcall(function()
-            remote:FireServer("SellAll")
-        end)
-        return sent
+    if not ok or not remote then
+        return false
     end
 
-    return false
+    local sent = pcall(function()
+        remote:FireServer("SellAll")
+    end)
+
+    return sent
 end
 
 local scannedFruits = {}
