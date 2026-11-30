@@ -28,6 +28,12 @@ end
 getgenv().ZedHubConfig = {
     AutoCollect = false,
     AutoSubmit = false,
+    AncientArcRequirement = {
+        Plants = {},
+        Count = nil,
+        Variant = nil,
+        Extra = nil
+    },
     GiveASeed = false,
     AutoShovel = false,
     ShadyScarecrowMode = "GOLD_EGG_SEED",
@@ -61,6 +67,8 @@ getgenv().ZedHubConfig = {
 }
 
 local enabled = {
+    ["Auto Collect Required Fruit"] = false,
+    ["Auto Submit Required Fruit"] = false,
     ["AnubisCoin"] = {},
     ["Submit All Hieroglyphic Fruit"] = false,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
@@ -589,7 +597,7 @@ local function ShouldPreventItem(tool)
 end
 
 -- =========================================================================
--- FUNGSI SELL, COLLECT & TOOL
+-- FUNGSI SELL, COLLECT, SUBMIT & TOOL (TERMASUK ANCIENT ARC)
 -- =========================================================================
 local sellFunction = {}
 local tbl6 = {
@@ -666,21 +674,146 @@ local toolFunction = {
     end
 }
 
-local function GetRequiredPlantNames()
-    local required = {}
+local function GetAncientArcRequiredData()
+    local names = {}
+    local seen = {}
+    local reqCount = nil
+    local reqVariant = nil
+    local reqExtra = nil
+
+    local function addPlantName(raw)
+        if type(raw) ~= "string" or raw == "" then
+            return
+        end
+        local cleaned = StipFlavourText(raw) or raw
+        cleaned = cleaned:gsub("%s*[Ss]eed$", ""):gsub("^%s*(.-)%s*$", "%1")
+        local key = cleaned:lower()
+        if cleaned ~= "" and not seen[key] then
+            seen[key] = true
+            table.insert(names, cleaned)
+        end
+    end
+
+    pcall(function()
+        local ancientArc = workspace:FindFirstChild("AncientArc", true)
+        local turnIn = ancientArc and (ancientArc:FindFirstChild("TurnIn", true) or ancientArc)
+        local requestSign = turnIn and (turnIn:FindFirstChild("RequestSign", true) or turnIn)
+        local surfaceGui = requestSign and (
+            requestSign:IsA("SurfaceGui") and requestSign
+            or requestSign:FindFirstChildWhichIsA("SurfaceGui", true)
+        )
+
+        if surfaceGui then
+            local infoLabel = surfaceGui:FindFirstChild("InfoLabel", true)
+            local nameLabel = surfaceGui:FindFirstChild("NameLabel", true)
+            local allowedVariants = { Normal = true, Gold = true, Rainbow = true, Silver = true }
+
+            if nameLabel and type(nameLabel.Text) == "string" and nameLabel.Text ~= "" then
+                addPlantName(nameLabel.Text)
+            end
+
+            local rawInfo = infoLabel and infoLabel.Text
+            if type(rawInfo) == "string" and rawInfo ~= "" then
+                local parts = {}
+                for match in string.gmatch(rawInfo, "([^,]+)") do
+                    parts[#parts + 1] = match:gsub("^%s+", ""):gsub("%s+$", "")
+                end
+
+                if parts[1] then
+                    reqCount = tonumber(parts[1]:match("([%d%.%-]+)"))
+                end
+
+                for i = 2, #parts do
+                    local token = parts[i]
+                    if allowedVariants[token] then
+                        reqVariant = token
+                    elseif token ~= "" then
+                        reqExtra = token
+                    end
+                end
+            end
+        end
+    end)
+
     if type(managers2.GetPlantTrait) == "function" then
         local ok, plantTrait = pcall(managers2.GetPlantTrait, managers2, fn16())
         if ok and type(plantTrait) == "table" then
             for k, v in pairs(plantTrait) do
                 if type(k) == "string" and v ~= false then
-                    table.insert(required, k)
+                    addPlantName(k)
                 elseif type(v) == "string" then
-                    table.insert(required, v)
+                    addPlantName(v)
                 end
             end
         end
     end
+
+    if getgenv().ZedHubConfig then
+        getgenv().ZedHubConfig.AncientArcRequirement = {
+            Plants = names,
+            Count = reqCount,
+            Variant = reqVariant,
+            Extra = reqExtra
+        }
+    end
+
+    return names, reqCount, reqVariant, reqExtra
+end
+
+local function GetRequiredPlantNames()
+    local required = GetAncientArcRequiredData()
     return required
+end
+
+local function IsAncientArcCollectActive()
+    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoCollect == true)
+        or (enabled["Auto Collect Required Fruit"] == true)
+end
+
+local function IsAncientArcSubmitActive()
+    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoSubmit == true)
+        or (enabled["Auto Submit Required Fruit"] == true)
+end
+
+local function MatchesRequiredPlantName(rawName, requiredList)
+    if type(rawName) ~= "string" or rawName == "" or type(requiredList) ~= "table" then
+        return false
+    end
+    local cleanName = (StipFlavourText(rawName) or rawName):gsub("^%s*(.-)%s*$", "%1")
+    return table.find(requiredList, rawName) ~= nil
+        or table.find(requiredList, cleanName) ~= nil
+        or table.find(requiredList, cleanName:lower()) ~= nil
+end
+
+local function FindAncientArcSubmitRemote()
+    local found = nil
+    pcall(function()
+        local eventsRoot = gameEvents:FindFirstChild("Events")
+        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
+        local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
+        local directSubmit = ancientArc and ancientArc:FindFirstChild("Submit")
+        if directSubmit and directSubmit:IsA("RemoteEvent") then
+            found = directSubmit
+            return
+        end
+
+        local searchRoots = { ancientArc, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
+        for _, root in ipairs(searchRoots) do
+            if root then
+                for _, desc in ipairs(root:GetDescendants()) do
+                    if desc:IsA("RemoteEvent") then
+                        local low = desc.Name:lower()
+                        local parentLow = (desc.Parent and desc.Parent.Name:lower()) or ""
+                        if low == "submit" and (parentLow:find("ancientarc", 1, true) or parentLow == "ancientarc") then
+                            found = desc
+                            return
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    return found
 end
 
 local function GetPhysicalPlantList()
@@ -1449,8 +1582,17 @@ local SecAncientArc = CreateAccordionSection(TabEvent, "ANCIENT ARC")
 CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
     getgenv().ZedHubConfig.AutoCollect = state
     enabled["Auto Collect Required Fruit"] = state
+    if state then
+        pcall(GetAncientArcRequiredData)
+    end
 end)
-CreateToggle(SecAncientArc, "Required Submit Plant", function(state) getgenv().ZedHubConfig.AutoSubmit = state end)
+CreateToggle(SecAncientArc, "Required Submit Plant", function(state)
+    getgenv().ZedHubConfig.AutoSubmit = state
+    enabled["Auto Submit Required Fruit"] = state
+    if state then
+        pcall(GetAncientArcRequiredData)
+    end
+end)
 
 local SecAnubisCoinShop = CreateAccordionSection(TabEvent, "Anubis Coin Shop")
 CreateSelectedDropdown(SecAnubisCoinShop, "Anubis Coin Shop", AnubisCoinShopItems, function(selectedItems)
@@ -1605,11 +1747,11 @@ local Fn14 = function(optionName, callback)
 end
 
 Fn14("Auto Collect Required Fruit", function()
-    if not getgenv().ZedHubConfig.AutoCollect and not enabled["Auto Collect Required Fruit"] then
+    if not IsAncientArcCollectActive() then
         return
     end
 
-    local requiredList = GetRequiredPlantNames()
+    local requiredList = GetAncientArcRequiredData()
     if #requiredList == 0 then
         task.wait(1)
         return
@@ -1619,13 +1761,13 @@ Fn14("Auto Collect Required Fruit", function()
     local collectRemote = gameEvents:FindFirstChild("Crops") and gameEvents.Crops:FindFirstChild("Collect")
 
     for i = 1, #plantList do
-        if not getgenv().ZedHubConfig.AutoCollect and not enabled["Auto Collect Required Fruit"] then
+        if not IsAncientArcCollectActive() then
             break
         end
 
         if not toolFunction.IsMaxInventory() then
             local plantObj = plantList[i]
-            if plantObj and not plantObj:GetAttribute("Favorited") and table.find(requiredList, plantObj.Name) then
+            if plantObj and not plantObj:GetAttribute("Favorited") and MatchesRequiredPlantName(plantObj.Name, requiredList) then
                 if collectRemote and collectRemote:IsA("RemoteEvent") then
                     collectRemote:FireServer({ plantObj })
                 end
@@ -1633,6 +1775,52 @@ Fn14("Auto Collect Required Fruit", function()
             end
         else
             break
+        end
+    end
+
+    task.wait(1)
+end)
+
+Fn14("Auto Submit Required Fruit", function()
+    if not IsAncientArcSubmitActive() then
+        return
+    end
+
+    local submitRemote = FindAncientArcSubmitRemote()
+    if not submitRemote then
+        task.wait(1.5)
+        return
+    end
+
+    local sentAll = pcall(function()
+        submitRemote:FireServer("SubmitAll")
+    end)
+
+    if not sentAll then
+        local requiredList = GetAncientArcRequiredData()
+        if #requiredList > 0 then
+            local containers = {}
+            if LocalPlayer.Character then
+                table.insert(containers, LocalPlayer.Character)
+            end
+            local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+            if backpack then
+                table.insert(containers, backpack)
+            end
+
+            for _, container in ipairs(containers) do
+                for _, item in ipairs(container:GetChildren()) do
+                    if not IsAncientArcSubmitActive() then
+                        break
+                    end
+                    if item:IsA("Tool") and not item:GetAttribute("Favorited") and MatchesRequiredPlantName(item.Name, requiredList) then
+                        pcall(function()
+                            submitRemote:FireServer(item)
+                        end)
+                        task.wait(0.25)
+                    end
+                end
+            end
         end
     end
 
@@ -2136,4 +2324,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed Ready!")
+print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed + Ancient Arc Ready!")
