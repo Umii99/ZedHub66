@@ -793,10 +793,12 @@ local function FindAncientArcSubmitRemote()
         local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
 
         if ancientArc then
-            local directSubmit = ancientArc:FindFirstChild("Submit")
-            if directSubmit and (directSubmit:IsA("RemoteEvent") or directSubmit:IsA("RemoteFunction")) then
-                found = directSubmit
-                return
+            for _, preferredName in ipairs({ "SubmitAll", "Submit", "SubmitAllPlants" }) do
+                local direct = ancientArc:FindFirstChild(preferredName)
+                if direct and (direct:IsA("RemoteEvent") or direct:IsA("RemoteFunction")) then
+                    found = direct
+                    return
+                end
             end
         end
 
@@ -807,7 +809,7 @@ local function FindAncientArcSubmitRemote()
                     if desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction") then
                         local low = desc.Name:lower()
                         local parentLow = (desc.Parent and desc.Parent.Name:lower()) or ""
-                        if parentLow == "ancientarc" and (low == "submit" or low == "submitall" or low == "submitallplants") then
+                        if parentLow == "ancientarc" and (low == "submitall" or low == "submit" or low == "submitallplants") then
                             found = desc
                             return
                         end
@@ -819,42 +821,28 @@ local function FindAncientArcSubmitRemote()
     return found
 end
 
-local function EquipMatchingRequiredFruit(requiredList)
-    local char = LocalPlayer.Character
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    if not hum or not backpack or type(requiredList) ~= "table" or #requiredList == 0 then
-        return
-    end
-
-    local equipped = char:FindFirstChildOfClass("Tool")
-    if equipped and MatchesRequiredPlantName(equipped.Name, requiredList) then
-        return
-    end
-
-    for _, tool in ipairs(backpack:GetChildren()) do
-        if tool:IsA("Tool") and MatchesRequiredPlantName(tool.Name, requiredList) then
-            pcall(function()
-                hum:EquipTool(tool)
-            end)
-            task.wait(0.15)
-            break
-        end
-    end
-end
-
 local function FireAncientArcSubmit(submitRemote)
     if not submitRemote then return end
 
+    local argVariants = {
+        { "All" },
+        { "SubmitAll" },
+        { "SubmitAllPlants" },
+        { true },
+        {}
+    }
+
     pcall(function()
-        if submitRemote:IsA("RemoteEvent") then
-            submitRemote:FireServer("All")
-            task.wait(0.1)
-            submitRemote:FireServer()
-        elseif submitRemote:IsA("RemoteFunction") then
-            submitRemote:InvokeServer("All")
-            task.wait(0.1)
-            submitRemote:InvokeServer()
+        for _, args in ipairs(argVariants) do
+            if not IsAncientArcSubmitActive() then
+                break
+            end
+            if submitRemote:IsA("RemoteEvent") then
+                submitRemote:FireServer(table.unpack(args))
+            elseif submitRemote:IsA("RemoteFunction") then
+                submitRemote:InvokeServer(table.unpack(args))
+            end
+            task.wait(0.08)
         end
     end)
 end
@@ -1835,10 +1823,7 @@ Fn14("Auto Submit Required Fruit", function()
         return
     end
 
-    local requiredList = GetAncientArcRequiredData()
-    EquipMatchingRequiredFruit(requiredList)
     FireAncientArcSubmit(submitRemote)
-
     task.wait(1)
 end)
 
