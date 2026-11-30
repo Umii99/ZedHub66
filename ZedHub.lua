@@ -74,6 +74,9 @@ local enabled = {
     ["Prevent Sell Mutation"] = {},
     ["Prevent Sell Variant"] = {},
     ["Delay To Sell Inventory"] = 1,
+    ["Select Seed "] = getgenv().ZedHubConfig.MainShopBuy.MainSeed.Items,
+    ["Select Eggs  "] = getgenv().ZedHubConfig.MainShopBuy.MainEgg.Items,
+    ["Select Gears"] = getgenv().ZedHubConfig.MainShopBuy.MainGear.Items,
 }
 
 local function SetShopFlag(shopKey, fieldKey, state)
@@ -302,6 +305,26 @@ local function GetShopScrollingFrame(guiName)
     end
 
     return targetGui, nil
+end
+
+local function GetExactScrollingFrame(guiName)
+    local gui = PlayerGui:FindFirstChild(guiName)
+    if gui then
+        local frame = gui:FindFirstChild("Frame")
+        if frame then
+            local scroll = frame:FindFirstChild("ScrollingFrame")
+            if scroll and scroll:IsA("ScrollingFrame") then
+                return scroll
+            end
+        end
+        for _, desc in ipairs(gui:GetDescendants()) do
+            if desc:IsA("ScrollingFrame") then
+                return desc
+            end
+        end
+    end
+    local _, fallbackScroll = GetShopScrollingFrame(guiName)
+    return fallbackScroll
 end
 
 local function ScanShopItems(uiFrameName, fallbackItems, scanMode)
@@ -1659,6 +1682,89 @@ task.spawn(function()
     end
 end)
 
+local function HasStockInFrame(itemFrame)
+    if not itemFrame then return false end
+
+    for _, attrName in ipairs({"Stock", "Amount", "Quantity", "Remaining"}) do
+        local val = itemFrame:GetAttribute(attrName)
+        if type(val) == "number" then
+            return val > 0
+        end
+    end
+
+    for _, desc in ipairs(itemFrame:GetDescendants()) do
+        if desc:IsA("TextLabel") and desc.Visible and desc.Text ~= "" then
+            local txt = desc.Text:lower()
+            if txt:find("no stock", 1, true) or txt:find("sold out", 1, true) or txt:find("out of stock", 1, true) then
+                return false
+            end
+            local numAfterX = txt:match("^[xX]%s*(%d+)$")
+            if numAfterX then
+                return tonumber(numAfterX) > 0
+            end
+            local numBeforeX = txt:match("^(%d+)%s*[xX]$")
+            if numBeforeX then
+                return tonumber(numBeforeX) > 0
+            end
+            local stockNum = txt:match("stock%s*:%s*(%d+)")
+            if stockNum then
+                return tonumber(stockNum) > 0
+            end
+        end
+    end
+
+    return false
+end
+
+local function BuiltinGetStockGeneric(scrollingFrame, mode, filterList)
+    if not scrollingFrame or not scrollingFrame.Parent then
+        return nil
+    end
+
+    local isBuyAll = (filterList == "no")
+    local lookup = {}
+
+    if not isBuyAll then
+        if type(filterList) ~= "table" or #filterList == 0 then
+            return nil
+        end
+        for _, name in ipairs(filterList) do
+            if type(name) == "string" and name ~= "" then
+                lookup[CanonicalItemKey(name)] = true
+                lookup[StripSuffixKey(name)] = true
+            end
+        end
+    end
+
+    for _, child in ipairs(scrollingFrame:GetChildren()) do
+        if child:IsA("GuiObject") and child.Visible and not child:IsA("UIComponent") then
+            local rawName = child.Name
+            local lowerName = rawName:lower()
+
+            if not lowerName:find("padding", 1, true)
+                and not lowerName:find("layout", 1, true)
+                and not lowerName:find("template", 1, true)
+                and not lowerName:find("sample", 1, true)
+                and not lowerName:find("divider", 1, true) then
+
+                local cleanName = StipFlavourText(rawName) or rawName
+                if not IsBlockedShopLabel(cleanName, false, false) then
+                    local matched = isBuyAll
+                        or lookup[CanonicalItemKey(rawName)]
+                        or lookup[CanonicalItemKey(cleanName)]
+                        or lookup[StripSuffixKey(cleanName)]
+
+                    if matched and HasStockInFrame(child) then
+                        return rawName
+                    end
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
 local function GetActiveShopModule()
     local gShop = rawget(getgenv(), "shop")
     if type(gShop) == "table" and type(gShop.GetStockGeneric) == "function" then
@@ -1667,140 +1773,106 @@ local function GetActiveShopModule()
     if type(shop) == "table" and type(shop.GetStockGeneric) == "function" then
         return shop
     end
-    return nil
+    return {
+        GetStockGeneric = BuiltinGetStockGeneric
+    }
 end
 
-local function FireOriginalShopRemote(remoteName, passShopArg, stockVal)
-    if stockVal == nil or stockVal == false or stockVal == "" then
-        return
-    end
+-- 3 SHOP GAME EVENTS (SESUAI LOGIKA ASLI GAME)
+Fn14("Auto Buy Gears", function()
+    local cfg = getgenv().ZedHubConfig.MainShopBuy.MainGear
+    if not cfg.Active then return end
 
-    local remote = gameEvents:FindFirstChild(remoteName, true) or ReplicatedStorage:FindFirstChild(remoteName, true)
-    if not remote then return end
-
-    pcall(function()
-        if remote:IsA("RemoteEvent") then
-            if passShopArg then
-                remote:FireServer("Shop", stockVal)
-            else
-                remote:FireServer(stockVal)
-            end
-        elseif remote:IsA("RemoteFunction") then
-            if passShopArg then
-                remote:InvokeServer("Shop", stockVal)
-            else
-                remote:InvokeServer(stockVal)
-            end
-        end
-    end)
-end
-
-local function ResolveStockValue(shopMod, scrollFrame, itemName)
-    if shopMod and type(shopMod.GetStockGeneric) == "function" then
-        if scrollFrame then
-            local ok, res = pcall(shopMod.GetStockGeneric, scrollFrame, "Normal", itemName)
-            if ok and res ~= nil and res ~= false and res ~= "" then
-                return res
-            end
-        end
-        local okFallback, resFallback = pcall(shopMod.GetStockGeneric, nil, "Normal", itemName)
-        if okFallback and resFallback ~= nil and resFallback ~= false and resFallback ~= "" then
-            return resFallback
-        end
-    end
-    return nil
-end
-
-local function RunShopAutoBuy(cfg, guiName, remoteName, passShopArg, scanMode, waitAfter)
-    if not cfg or (not cfg.Active and not cfg.BuyAll) then return end
+    local scroll = GetExactScrollingFrame("Gear_Shop")
+    if not scroll then return end
 
     local shopMod = GetActiveShopModule()
-    local _, scrollFrame = GetShopScrollingFrame(guiName)
-    local fallbackList = (scanMode == "egg") and ShopEggManualItems or {}
-    local scannedItems = ScanShopItems(guiName, fallbackList, scanMode)
+    local selected = (#cfg.Items > 0) and cfg.Items or (enabled["Select Gears"] or {})
+    local v_6 = shopMod.GetStockGeneric(scroll, "Normal", selected)
 
-    if cfg.BuyAll then
-        local stockNo = ResolveStockValue(shopMod, scrollFrame, "no")
-        if stockNo then
-            FireOriginalShopRemote(remoteName, passShopArg, stockNo)
-        end
+    if v_6 then
+        gameEvents.BuyGearStock:FireServer(v_6)
+    end
+end)
 
-        local tried = { ["no"] = true }
-        for _, scannedItem in ipairs(scannedItems) do
-            if not cfg.BuyAll then break end
-            if type(scannedItem) == "string" and scannedItem ~= "" and not tried[scannedItem] then
-                tried[scannedItem] = true
-                local stockItem = ResolveStockValue(shopMod, scrollFrame, scannedItem)
-                if stockItem then
-                    FireOriginalShopRemote(remoteName, passShopArg, stockItem)
-                end
+Fn14("Auto Buy All Gears", function()
+    local cfg = getgenv().ZedHubConfig.MainShopBuy.MainGear
+    if not cfg.BuyAll then return end
 
-                local stripped = scannedItem:gsub("%s+[Ss]eed$", "")
-                if stripped ~= scannedItem and not tried[stripped] then
-                    tried[stripped] = true
-                    local stockStrip = ResolveStockValue(shopMod, scrollFrame, stripped)
-                    if stockStrip then
-                        FireOriginalShopRemote(remoteName, passShopArg, stockStrip)
-                    end
-                end
-            end
-        end
+    local scroll = GetExactScrollingFrame("Gear_Shop")
+    if not scroll then return end
 
-        if waitAfter and waitAfter > 0 then
-            task.wait(waitAfter)
-        end
-        return
+    local shopMod = GetActiveShopModule()
+    local v_6 = shopMod.GetStockGeneric(scroll, "Normal", "no")
+
+    if v_6 then
+        gameEvents.BuyGearStock:FireServer(v_6)
+    end
+end)
+
+Fn14("Auto Buy Eggs", function()
+    local cfg = getgenv().ZedHubConfig.MainShopBuy.MainEgg
+    if not cfg.Active then return end
+
+    local scroll = GetExactScrollingFrame("PetShop_UI")
+    if not scroll then return end
+
+    local shopMod = GetActiveShopModule()
+    local selected = (#cfg.Items > 0) and cfg.Items or (enabled["Select Eggs  "] or {})
+    local v_6 = shopMod.GetStockGeneric(scroll, "Normal", selected)
+
+    if v_6 then
+        gameEvents.BuyPetEgg:FireServer(v_6)
     end
 
-    if cfg.Active then
-        local selectedExact = {}
-        local selectedBase = {}
-        for _, chosenName in ipairs(cfg.Items or {}) do
-            selectedExact[CanonicalItemKey(chosenName)] = true
-            selectedBase[StripSuffixKey(chosenName)] = true
-        end
+    task.wait(0.5)
+end)
 
-        local targetsToCheck = {}
-        local seenTargets = {}
+Fn14("Auto Buy All Eggs", function()
+    local cfg = getgenv().ZedHubConfig.MainShopBuy.MainEgg
+    if not cfg.BuyAll then return end
 
-        local function queueTarget(name)
-            if type(name) == "string" and name ~= "" and not seenTargets[name] then
-                seenTargets[name] = true
-                table.insert(targetsToCheck, name)
-            end
-        end
+    local scroll = GetExactScrollingFrame("PetShop_UI")
+    if not scroll then return end
 
-        for _, chosenName in ipairs(cfg.Items or {}) do
-            queueTarget(chosenName)
-            local stripped = chosenName:gsub("%s+[Ss]eed$", "")
-            if stripped ~= chosenName then
-                queueTarget(stripped)
-            end
-        end
+    local shopMod = GetActiveShopModule()
+    local v_6 = shopMod.GetStockGeneric(scroll, "Normal", "no")
 
-        for _, scannedItem in ipairs(scannedItems) do
-            if selectedExact[CanonicalItemKey(scannedItem)] or selectedBase[StripSuffixKey(scannedItem)] then
-                queueTarget(scannedItem)
-                local stripped = scannedItem:gsub("%s+[Ss]eed$", "")
-                if stripped ~= scannedItem then
-                    queueTarget(stripped)
-                end
-            end
-        end
-
-        for _, targetName in ipairs(targetsToCheck) do
-            if not cfg.Active then break end
-            local stockVal = ResolveStockValue(shopMod, scrollFrame, targetName)
-            if stockVal then
-                FireOriginalShopRemote(remoteName, passShopArg, stockVal)
-            end
-        end
-
-        if waitAfter and waitAfter > 0 then
-            task.wait(waitAfter)
-        end
+    if v_6 then
+        gameEvents.BuyPetEgg:FireServer(v_6)
     end
-end
+end)
+
+Fn14("Auto Buy Seeds", function()
+    local cfg = getgenv().ZedHubConfig.MainShopBuy.MainSeed
+    if not cfg.Active then return end
+
+    local scroll = GetExactScrollingFrame("Seed_Shop")
+    if not scroll then return end
+
+    local shopMod = GetActiveShopModule()
+    local selected = (#cfg.Items > 0) and cfg.Items or (enabled["Select Seed "] or {})
+    local v_6 = shopMod.GetStockGeneric(scroll, "Normal", selected)
+
+    if v_6 then
+        gameEvents.BuySeedStock:FireServer("Shop", v_6)
+    end
+end)
+
+Fn14("Auto Buy All Seeds", function()
+    local cfg = getgenv().ZedHubConfig.MainShopBuy.MainSeed
+    if not cfg.BuyAll then return end
+
+    local scroll = GetExactScrollingFrame("Seed_Shop")
+    if not scroll then return end
+
+    local shopMod = GetActiveShopModule()
+    local v_6 = shopMod.GetStockGeneric(scroll, "Normal", "no")
+
+    if v_6 then
+        gameEvents.BuySeedStock:FireServer("Shop", v_6)
+    end
+end)
 
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent and task.wait(0.5) do
@@ -1823,10 +1895,6 @@ task.spawn(function()
                     task.wait(0.5)
                 end
             end
-
-            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainSeed, "Seed_Shop", "BuySeedStock", true, "seed", 0)
-            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainEgg, "PetShop_UI", "BuyPetEgg", false, "egg", 0.5)
-            RunShopAutoBuy(getgenv().ZedHubConfig.MainShopBuy.MainGear, "Gear_Shop", "BuyGearStock", false, "gear", 0)
         end)
     end
 end)
