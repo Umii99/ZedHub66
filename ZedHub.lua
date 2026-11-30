@@ -1788,6 +1788,101 @@ local function GetActiveShopModule()
     }
 end
 
+-- PERBAIKAN KHUSUS SHOP EGG (PETSHOP_UI)
+local function HasEggStockInFrame(itemFrame)
+    if not itemFrame then return false end
+
+    for _, attrName in ipairs({"Stock", "Amount", "Quantity", "Remaining"}) do
+        local val = itemFrame:GetAttribute(attrName)
+        if type(val) == "number" then
+            return val > 0
+        end
+    end
+
+    local hasPositiveStock = false
+    for _, desc in ipairs(itemFrame:GetDescendants()) do
+        if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+            local raw = tostring(desc.Text or "")
+            if raw ~= "" then
+                local txt = raw:lower():gsub("^%s*(.-)%s*$", "%1")
+                local dName = desc.Name:lower()
+
+                if dName:find("stock", 1, true) or txt:find("stock", 1, true) or txt:match("^[xX]%s*%d+") or txt:match("^%d+%s*[xX]") then
+                    if txt == "no stock" or txt == "sold out" or txt == "out of stock"
+                        or txt:match("^[xX]%s*0") or txt:match("^0%s*[xX]") then
+                        return false
+                    end
+
+                    local n1 = txt:match("^[xX]%s*(%d+)")
+                    if n1 and tonumber(n1) > 0 then
+                        hasPositiveStock = true
+                    end
+
+                    local n2 = txt:match("^(%d+)%s*[xX]")
+                    if n2 and tonumber(n2) > 0 then
+                        hasPositiveStock = true
+                    end
+
+                    local n3 = txt:match("(%d+)")
+                    if n3 and tonumber(n3) > 0 and (dName:find("stock", 1, true) or txt:find("stock", 1, true)) then
+                        hasPositiveStock = true
+                    end
+                end
+            end
+        end
+    end
+
+    return hasPositiveStock
+end
+
+local function GetEggStockItem(filterList)
+    local scroll = GetExactScrollingFrame("PetShop_UI")
+    if not scroll then return nil end
+
+    local isBuyAll = (filterList == "no")
+    local lookup = {}
+
+    if not isBuyAll then
+        if type(filterList) ~= "table" or #filterList == 0 then
+            return nil
+        end
+        for _, name in ipairs(filterList) do
+            if type(name) == "string" and name ~= "" then
+                lookup[CanonicalItemKey(name)] = true
+                lookup[StripSuffixKey(name)] = true
+            end
+        end
+    end
+
+    for _, child in ipairs(scroll:GetChildren()) do
+        if child:IsA("GuiObject") and not child:IsA("UIComponent") then
+            local rawName = child.Name
+            local lowerName = rawName:lower()
+
+            if not lowerName:find("padding", 1, true)
+                and not lowerName:find("layout", 1, true)
+                and not lowerName:find("template", 1, true)
+                and not lowerName:find("sample", 1, true)
+                and not lowerName:find("divider", 1, true) then
+
+                local cleanName = StipFlavourText(rawName) or rawName
+                if not IsBlockedShopLabel(cleanName, false, false) then
+                    local matched = isBuyAll
+                        or lookup[CanonicalItemKey(rawName)]
+                        or lookup[CanonicalItemKey(cleanName)]
+                        or lookup[StripSuffixKey(cleanName)]
+
+                    if matched and HasEggStockInFrame(child) then
+                        return rawName
+                    end
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
 -- 3 SHOP GAME EVENTS
 Fn14("Auto Buy Gears", function()
     local cfg = getgenv().ZedHubConfig.MainShopBuy.MainGear
@@ -1824,12 +1919,8 @@ Fn14("Auto Buy Eggs", function()
     local cfg = getgenv().ZedHubConfig.MainShopBuy.MainEgg
     if not cfg.Active then return end
 
-    local scroll = GetExactScrollingFrame("PetShop_UI")
-    if not scroll then return end
-
-    local shopMod = GetActiveShopModule()
     local selected = (#cfg.Items > 0) and cfg.Items or (enabled["Select Eggs  "] or {})
-    local v_6 = shopMod.GetStockGeneric(scroll, "Normal", selected)
+    local v_6 = GetEggStockItem(selected)
 
     if v_6 then
         gameEvents.BuyPetEgg:FireServer(v_6)
@@ -1842,11 +1933,7 @@ Fn14("Auto Buy All Eggs", function()
     local cfg = getgenv().ZedHubConfig.MainShopBuy.MainEgg
     if not cfg.BuyAll then return end
 
-    local scroll = GetExactScrollingFrame("PetShop_UI")
-    if not scroll then return end
-
-    local shopMod = GetActiveShopModule()
-    local v_6 = shopMod.GetStockGeneric(scroll, "Normal", "no")
+    local v_6 = GetEggStockItem("no")
 
     if v_6 then
         gameEvents.BuyPetEgg:FireServer(v_6)
