@@ -793,26 +793,8 @@ local function FindAncientArcSubmitRemote()
         local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
 
         if ancientArc then
-            local submitAllRE = ancientArc:FindFirstChild("SubmitAllRE", true)
-            if submitAllRE and submitAllRE:IsA("RemoteEvent") then
-                found = submitAllRE
-                return
-            end
-
-            local directSubmitAllPlants = ancientArc:FindFirstChild("SubmitAllPlants")
-            if directSubmitAllPlants and directSubmitAllPlants:IsA("RemoteEvent") then
-                found = directSubmitAllPlants
-                return
-            end
-
-            local directSubmitAll = ancientArc:FindFirstChild("SubmitAll")
-            if directSubmitAll and directSubmitAll:IsA("RemoteEvent") then
-                found = directSubmitAll
-                return
-            end
-
             local directSubmit = ancientArc:FindFirstChild("Submit")
-            if directSubmit and directSubmit:IsA("RemoteEvent") then
+            if directSubmit and (directSubmit:IsA("RemoteEvent") or directSubmit:IsA("RemoteFunction")) then
                 found = directSubmit
                 return
             end
@@ -822,15 +804,10 @@ local function FindAncientArcSubmitRemote()
         for _, root in ipairs(searchRoots) do
             if root then
                 for _, desc in ipairs(root:GetDescendants()) do
-                    if desc:IsA("RemoteEvent") then
+                    if desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction") then
                         local low = desc.Name:lower()
                         local parentLow = (desc.Parent and desc.Parent.Name:lower()) or ""
-                        if low == "submitallre"
-                            or (
-                                (low == "submitallplants" or low == "submitall" or low == "submit")
-                                and (parentLow:find("ancientarc", 1, true) or parentLow == "ancientarc" or parentLow:find("anubis", 1, true))
-                            )
-                        then
+                        if parentLow == "ancientarc" and (low == "submit" or low == "submitall" or low == "submitallplants") then
                             found = desc
                             return
                         end
@@ -864,6 +841,22 @@ local function EquipMatchingRequiredFruit(requiredList)
             break
         end
     end
+end
+
+local function FireAncientArcSubmit(submitRemote)
+    if not submitRemote then return end
+
+    pcall(function()
+        if submitRemote:IsA("RemoteEvent") then
+            submitRemote:FireServer("All")
+            task.wait(0.1)
+            submitRemote:FireServer()
+        elseif submitRemote:IsA("RemoteFunction") then
+            submitRemote:InvokeServer("All")
+            task.wait(0.1)
+            submitRemote:InvokeServer()
+        end
+    end)
 end
 
 local function GetPhysicalPlantList()
@@ -1844,14 +1837,7 @@ Fn14("Auto Submit Required Fruit", function()
 
     local requiredList = GetAncientArcRequiredData()
     EquipMatchingRequiredFruit(requiredList)
-
-    pcall(function()
-        if submitRemote.Name:lower() == "submitallre" then
-            submitRemote:FireServer()
-        else
-            submitRemote:FireServer("SubmitAllPlants")
-        end
-    end)
+    FireAncientArcSubmit(submitRemote)
 
     task.wait(1)
 end)
