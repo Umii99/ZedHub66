@@ -792,6 +792,12 @@ local function FindAncientArcSubmitRemote()
         local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
         local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
         if ancientArc then
+            local directSubmitAllPlants = ancientArc:FindFirstChild("SubmitAllPlants")
+            if directSubmitAllPlants and directSubmitAllPlants:IsA("RemoteEvent") then
+                found = directSubmitAllPlants
+                return
+            end
+
             local directSubmitAll = ancientArc:FindFirstChild("SubmitAll")
             if directSubmitAll and directSubmitAll:IsA("RemoteEvent") then
                 found = directSubmitAll
@@ -812,7 +818,8 @@ local function FindAncientArcSubmitRemote()
                     if desc:IsA("RemoteEvent") then
                         local low = desc.Name:lower()
                         local parentLow = (desc.Parent and desc.Parent.Name:lower()) or ""
-                        if (low == "submitall" or low == "submit") and (parentLow:find("ancientarc", 1, true) or parentLow == "ancientarc") then
+                        if (low == "submitallplants" or low == "submitall" or low == "submit")
+                            and (parentLow:find("ancientarc", 1, true) or parentLow == "ancientarc") then
                             found = desc
                             return
                         end
@@ -1801,7 +1808,7 @@ Fn14("Auto Submit Required Fruit", function()
     end
 
     pcall(function()
-        submitRemote:FireServer("SubmitAll")
+        submitRemote:FireServer("SubmitAllPlants")
     end)
 
     task.wait(1)
