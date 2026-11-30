@@ -791,10 +791,18 @@ local function FindAncientArcSubmitRemote()
         local eventsRoot = gameEvents:FindFirstChild("Events")
         local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
         local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
-        local directSubmit = ancientArc and ancientArc:FindFirstChild("Submit")
-        if directSubmit and directSubmit:IsA("RemoteEvent") then
-            found = directSubmit
-            return
+        if ancientArc then
+            local directSubmitAll = ancientArc:FindFirstChild("SubmitAll")
+            if directSubmitAll and directSubmitAll:IsA("RemoteEvent") then
+                found = directSubmitAll
+                return
+            end
+
+            local directSubmit = ancientArc:FindFirstChild("Submit")
+            if directSubmit and directSubmit:IsA("RemoteEvent") then
+                found = directSubmit
+                return
+            end
         end
 
         local searchRoots = { ancientArc, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
@@ -804,7 +812,7 @@ local function FindAncientArcSubmitRemote()
                     if desc:IsA("RemoteEvent") then
                         local low = desc.Name:lower()
                         local parentLow = (desc.Parent and desc.Parent.Name:lower()) or ""
-                        if low == "submit" and (parentLow:find("ancientarc", 1, true) or parentLow == "ancientarc") then
+                        if (low == "submitall" or low == "submit") and (parentLow:find("ancientarc", 1, true) or parentLow == "ancientarc") then
                             found = desc
                             return
                         end
@@ -1792,37 +1800,9 @@ Fn14("Auto Submit Required Fruit", function()
         return
     end
 
-    local sentAll = pcall(function()
+    pcall(function()
         submitRemote:FireServer("SubmitAll")
     end)
-
-    if not sentAll then
-        local requiredList = GetAncientArcRequiredData()
-        if #requiredList > 0 then
-            local containers = {}
-            if LocalPlayer.Character then
-                table.insert(containers, LocalPlayer.Character)
-            end
-            local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
-            if backpack then
-                table.insert(containers, backpack)
-            end
-
-            for _, container in ipairs(containers) do
-                for _, item in ipairs(container:GetChildren()) do
-                    if not IsAncientArcSubmitActive() then
-                        break
-                    end
-                    if item:IsA("Tool") and not item:GetAttribute("Favorited") and MatchesRequiredPlantName(item.Name, requiredList) then
-                        pcall(function()
-                            submitRemote:FireServer(item)
-                        end)
-                        task.wait(0.25)
-                    end
-                end
-            end
-        end
-    end
 
     task.wait(1)
 end)
