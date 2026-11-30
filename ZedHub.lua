@@ -1,5 +1,5 @@
 --[[
-    ZEDHUB - PURPLE DAHLIA TRANSPARENT UI (SPEED HUB GLASS STYLE + ANUBIS MULTI-SELECT + 3 SHOP CATEGORY SCAN)
+    ZEDHUB - PURPLE DAHLIA TRANSPARENT UI (SPEED HUB GLASS STYLE + ANUBIS MULTI-SELECT + 3 SHOP AUTO BUY FIXED)
 ]]
 
 local Players = game:GetService("Players")
@@ -194,7 +194,8 @@ local function MatchesShopCategory(clean, scanMode, objNameLower, parentNameLowe
         local gearKeywords = {
             "gear", "sprinkler", "trowel", "shovel", "can", "wand", "radar",
             "crate", "totem", "magnifier", "recall", "harvest", "staff", "net",
-            "trampoline", "pad", "marker", "tool", "kit", "coil", "fountain", "lamp"
+            "trampoline", "pad", "marker", "tool", "kit", "coil", "fountain", "lamp",
+            "lead", "toy"
         }
         for _, kw in ipairs(gearKeywords) do
             if lower:find("%f[%a]" .. kw .. "%f[%A]") or combined:find(kw, 1, true) then
@@ -1692,25 +1693,34 @@ local function HasStockInFrame(itemFrame)
         end
     end
 
+    local foundZeroOrNoStock = false
     for _, desc in ipairs(itemFrame:GetDescendants()) do
-        if desc:IsA("TextLabel") and desc.Visible and desc.Text ~= "" then
-            local txt = desc.Text:lower()
-            if txt:find("no stock", 1, true) or txt:find("sold out", 1, true) or txt:find("out of stock", 1, true) then
-                return false
-            end
-            local numAfterX = txt:match("^[xX]%s*(%d+)$")
-            if numAfterX then
-                return tonumber(numAfterX) > 0
-            end
-            local numBeforeX = txt:match("^(%d+)%s*[xX]$")
-            if numBeforeX then
-                return tonumber(numBeforeX) > 0
-            end
-            local stockNum = txt:match("stock%s*:%s*(%d+)")
-            if stockNum then
-                return tonumber(stockNum) > 0
+        if desc:IsA("TextLabel") and desc.Text ~= "" then
+            local txt = desc.Text:lower():gsub("^%s*(.-)%s*$", "%1")
+
+            if txt == "no stock" or txt == "sold out" or txt == "out of stock"
+                or txt:match("^[xX]%s*0%s*stock") or txt:match("^0%s*[xX]%s*stock")
+                or txt:match("^[xX]%s*0$") or txt:match("^0%s*[xX]$") then
+                foundZeroOrNoStock = true
+            else
+                local numAfterX = txt:match("^[xX]%s*(%d+)")
+                if numAfterX and tonumber(numAfterX) > 0 then
+                    return true
+                end
+                local numBeforeX = txt:match("^(%d+)%s*[xX]")
+                if numBeforeX and tonumber(numBeforeX) > 0 then
+                    return true
+                end
+                local stockNum = txt:match("stock%s*:%s*(%d+)")
+                if stockNum and tonumber(stockNum) > 0 then
+                    return true
+                end
             end
         end
+    end
+
+    if foundZeroOrNoStock then
+        return false
     end
 
     return false
@@ -1737,7 +1747,7 @@ local function BuiltinGetStockGeneric(scrollingFrame, mode, filterList)
     end
 
     for _, child in ipairs(scrollingFrame:GetChildren()) do
-        if child:IsA("GuiObject") and child.Visible and not child:IsA("UIComponent") then
+        if child:IsA("GuiObject") and not child:IsA("UIComponent") then
             local rawName = child.Name
             local lowerName = rawName:lower()
 
@@ -1778,7 +1788,7 @@ local function GetActiveShopModule()
     }
 end
 
--- 3 SHOP GAME EVENTS (SESUAI LOGIKA ASLI GAME)
+-- 3 SHOP GAME EVENTS
 Fn14("Auto Buy Gears", function()
     local cfg = getgenv().ZedHubConfig.MainShopBuy.MainGear
     if not cfg.Active then return end
@@ -2061,4 +2071,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + 3 Shop Restored Ready!")
+print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed Ready!")
