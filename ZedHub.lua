@@ -2208,8 +2208,17 @@ local Fn14 = function(optionName, callback)
 end
 
 Fn14("Auto Collect Required Fruit", function()
-    if not enabled["Auto Collect Required Fruit"] then
+    if not IsAncientArcCollectActive() then
         return
+    end
+
+    local function logThrottled(key, interval, msg)
+        local now = os.clock()
+        if key ~= lastCollectLogKey or (now - lastCollectLogTime) >= interval then
+            lastCollectLogKey = key
+            lastCollectLogTime = now
+            AppendConsoleLog(msg)
+        end
     end
 
     local targetNames = {}
@@ -2263,31 +2272,19 @@ Fn14("Auto Collect Required Fruit", function()
     end
 
     if #targetNames == 0 then
+        logThrottled("no_target", 4, "Collect Required: tidak ada nama tanaman target.")
         return
     end
 
-    local plantList = nil
-    pcall(function()
-        if type(collection) == "table" and type(collection.GetPlantList) == "function"
-            and type(modules) == "table" and type(modules.GetFarmPath) == "function" then
-            local farmPath = modules.GetFarmPath("Plants_Physical")
-            if farmPath then
-                plantList = collection.GetPlantList(farmPath, {})
-            end
-        end
-    end)
-
+    local plantList = GetPhysicalPlantList()
     if type(plantList) ~= "table" or #plantList == 0 then
+        logThrottled("no_plants", 4, "Collect Required: daftar tanaman kosong (" .. table.concat(targetNames, ", ") .. ").")
         return
     end
 
-    local collectRemote = nil
-    pcall(function()
-        local cropsFolder = gameEvents and gameEvents:FindFirstChild("Crops")
-        collectRemote = cropsFolder and cropsFolder:FindFirstChild("Collect")
-    end)
-
+    local collectRemote = FindCollectRemote()
     if not collectRemote then
+        logThrottled("no_remote", 4, "Collect Required: remote Crops.Collect tidak ditemukan.")
         return
     end
 
@@ -2305,20 +2302,20 @@ Fn14("Auto Collect Required Fruit", function()
         return false
     end
 
+    local firedCount = 0
     local function collectTargetInstance(targetInst)
-        if not targetInst or not targetInst.Parent then
-            return
-        end
-        if targetInst:GetAttribute("Favorited") then
+        if not targetInst or not targetInst.Parent or targetInst:GetAttribute("Favorited") then
             return
         end
         pcall(function()
             collectRemote:FireServer({ targetInst })
+            collectRemote:FireServer(targetInst)
+            firedCount += 1
         end)
     end
 
     for i = 1, #plantList do
-        if not enabled["Auto Collect Required Fruit"] then
+        if not IsAncientArcCollectActive() then
             break
         end
 
@@ -2349,6 +2346,12 @@ Fn14("Auto Collect Required Fruit", function()
                 task.wait(0.02)
             end
         end
+    end
+
+    if firedCount > 0 then
+        logThrottled("fired_" .. table.concat(targetNames, ","), 1.5, "Collect Required: kirim panen " .. tostring(firedCount) .. "x [" .. table.concat(targetNames, ", ") .. "]")
+    else
+        logThrottled("no_match_" .. table.concat(targetNames, ","), 4, "Collect Required: 0 cocok untuk [" .. table.concat(targetNames, ", ") .. "] dari " .. tostring(#plantList) .. " tanaman.")
     end
 
     task.wait(1)
