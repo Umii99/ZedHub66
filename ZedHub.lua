@@ -645,7 +645,7 @@ local function ShouldPreventItem(tool)
 end
 
 -- =========================================================================
--- FUNGSI SELL, COLLECT, SUBMIT & TOOL (TERMASUK ANCIENT ARC)
+-- FUNGSI SELL, COLLECT, SUBMIT & TOOL (TERMASUK ANCIENT ARC + TRAIT LENGKAP)
 -- =========================================================================
 local sellFunction = {}
 local tbl6 = {
@@ -721,6 +721,143 @@ local toolFunction = {
         return maxed
     end
 }
+
+local TRAIT_PLANT_KEYWORDS = {
+    root = {
+        "carrot", "turnip", "radish", "beetroot", "beet", "parsnip",
+        "yam", "cassava", "ginger", "taro", "potato", "sweet potato", "burdock", "lotus root"
+    },
+    prickly = {
+        "cactus", "prickly pear", "pineapple", "dragon fruit",
+        "rose", "blackberry", "agave", "thistle", "spiky"
+    },
+    sweet = {
+        "strawberry", "blueberry", "raspberry", "apple", "peach",
+        "mango", "banana", "pineapple", "watermelon", "grape",
+        "sugar apple", "fig", "coconut", "melon", "cherry", "plum", "pear"
+    },
+    woody = {
+        "oak", "birch", "pine", "spruce", "cedar", "maple", "willow", "ash",
+        "elm", "beech", "redwood", "sequoia", "baobab", "acacia", "teak",
+        "mahogany", "ebony", "cypress", "fir", "apple", "pear", "peach",
+        "plum", "cherry", "mango", "coconut", "avocado", "fig", "olive", "papaya", "banana"
+    },
+    berry = {
+        "strawberry", "blueberry", "raspberry", "blackberry", "cranberry",
+        "gooseberry", "elderberry", "mulberry", "boysenberry", "cloudberry", "lingonberry"
+    },
+    vegetable = {
+        "carrot", "tomato", "potato", "onion", "garlic", "cabbage", "lettuce",
+        "spinach", "kale", "broccoli", "cauliflower", "corn", "pepper", "chili",
+        "cucumber", "zucchini", "eggplant", "pumpkin", "squash", "pea", "bean", "celery"
+    },
+    flower = {
+        "rose", "tulip", "lily", "daisy", "sunflower", "orchid", "dahlia",
+        "hibiscus", "lotus", "marigold", "lavender", "peony", "jasmine", "violet", "iris", "poppy"
+    },
+    tropical = {
+        "coconut", "banana", "mango", "pineapple", "papaya", "guava",
+        "dragon fruit", "passionfruit", "starfruit", "avocado", "kiwi", "lychee", "jackfruit"
+    },
+    leafy = {
+        "lettuce", "spinach", "kale", "cabbage", "chard", "arugula",
+        "mint", "basil", "parsley", "cilantro", "herb", "clover", "fern", "beanstalk"
+    },
+    spiky = {
+        "cactus", "pineapple", "dragon fruit", "rose", "blackberry", "thistle", "agave", "prickly"
+    }
+}
+
+local dynamicTraitCache = {}
+
+local function GetModulePlantsForTrait(targetLow)
+    local matchedNames = {}
+    if type(targetLow) ~= "string" or targetLow == "" then
+        return matchedNames
+    end
+
+    pcall(function()
+        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+            if obj:IsA("ModuleScript") then
+                local ok, mod = pcall(require, obj)
+                if ok and type(mod) == "table" then
+                    for itemName, itemData in pairs(mod) do
+                        if type(itemName) == "string" and #itemName > 1 then
+                            local hit = false
+                            if type(itemData) == "table" then
+                                local encoded = HttpService:JSONEncode(itemData):lower()
+                                if encoded:find(targetLow, 1, true) then
+                                    hit = true
+                                end
+                            elseif type(itemData) == "string" and itemData:lower():find(targetLow, 1, true) then
+                                hit = true
+                            end
+                            if hit then
+                                matchedNames[itemName:lower()] = true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+
+    return matchedNames
+end
+
+local function InstanceMatchesTraitCategory(inst, targetLow)
+    if not inst or targetLow == "" then return false end
+
+    local cleanName = ((StipFlavourText and StipFlavourText(inst.Name) or inst.Name):gsub("^%s*(.-)%s*$", "%1")):lower()
+    if cleanName == "" then return false end
+
+    local kwList = TRAIT_PLANT_KEYWORDS[targetLow]
+    if type(kwList) == "table" then
+        for _, kw in ipairs(kwList) do
+            if cleanName == kw or cleanName:find(kw, 1, true) then
+                return true
+            end
+        end
+    end
+
+    if dynamicTraitCache[targetLow] == nil then
+        dynamicTraitCache[targetLow] = GetModulePlantsForTrait(targetLow)
+    end
+    local modSet = dynamicTraitCache[targetLow]
+    if type(modSet) == "table" and modSet[cleanName] then
+        return true
+    end
+
+    return false
+end
+
+local function SplitTraitParts(rawTrait)
+    local parts = {}
+    local seen = {}
+    local cleaned = tostring(rawTrait or ""):gsub("^%s*(.-)%s*$", "%1")
+    if cleaned == "" then return parts end
+
+    local function pushPart(p)
+        local t = tostring(p or ""):gsub("^%s*(.-)%s*$", "%1")
+        if #t >= 2 then
+            local low = t:lower()
+            if low ~= "and" and low ~= "or" and low ~= "the" and low ~= "plant" and low ~= "plants" and not seen[low] then
+                seen[low] = true
+                table.insert(parts, t)
+            end
+        end
+    end
+
+    pushPart(cleaned)
+
+    for seg in cleaned:gmatch("[^&/,]+") do
+        for sub in seg:gmatch("%S+") do
+            pushPart(sub)
+        end
+    end
+
+    return parts
+end
 
 local function GetAncientArcRequiredData()
     local names = {}
@@ -811,18 +948,24 @@ local function IsTargetMatch(candidateName, inst, targetNames)
     end
 
     for _, reqName in ipairs(targetNames) do
-        local reqLow = tostring(reqName or ""):lower()
-        if reqLow ~= "" then
-            if cleanCand ~= "" and (cleanCand == reqLow or cleanCand:find(reqLow, 1, true)) then
-                return true
-            end
-            if InstanceHasTrait(inst, reqLow) then
-                return true
-            end
-            if inst then
-                for _, desc in ipairs(inst:GetDescendants()) do
-                    if InstanceHasTrait(desc, reqLow) then
-                        return true
+        local candidateTraits = SplitTraitParts(reqName)
+        for _, partName in ipairs(candidateTraits) do
+            local reqLow = tostring(partName or ""):lower()
+            if reqLow ~= "" then
+                if cleanCand ~= "" and (cleanCand == reqLow or cleanCand:find(reqLow, 1, true)) then
+                    return true
+                end
+                if InstanceMatchesTraitCategory(inst, reqLow) then
+                    return true
+                end
+                if InstanceHasTrait(inst, reqLow) then
+                    return true
+                end
+                if inst then
+                    for _, desc in ipairs(inst:GetDescendants()) do
+                        if InstanceMatchesTraitCategory(desc, reqLow) or InstanceHasTrait(desc, reqLow) then
+                            return true
+                        end
                     end
                 end
             end
@@ -2907,4 +3050,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed + Ancient Arc Ready!")
+print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed + Ancient Arc Full Traits Ready!")
