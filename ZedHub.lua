@@ -6,6 +6,8 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local HttpService = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -78,6 +80,12 @@ getgenv().ZedHubConfig = {
         MainEgg = { Active = false, BuyAll = false, Items = {} },
         MainSeed = { Active = false, BuyAll = false, Items = {} },
         MainGear = { Active = false, BuyAll = false, Items = {} }
+    },
+
+    Settings = {
+        PerformanceMode = false,
+        WebhookEnabled = false,
+        WebhookUrl = ""
     }
 }
 
@@ -1946,7 +1954,42 @@ ConsolePadding.PaddingBottom = UDim.new(0, 4)
 ConsolePadding.PaddingLeft = UDim.new(0, 6)
 ConsolePadding.PaddingRight = UDim.new(0, 6)
 
+local function SendDiscordWebhookNotice(text)
+    local cfg = getgenv().ZedHubConfig and getgenv().ZedHubConfig.Settings
+    if not cfg or not cfg.WebhookEnabled then
+        return
+    end
+    local url = tostring(cfg.WebhookUrl or ""):gsub("^%s*(.-)%s*$", "%1")
+    if url == "" or not url:match("^https?://") then
+        return
+    end
+
+    task.spawn(function()
+        pcall(function()
+            local payload = HttpService:JSONEncode({
+                content = "[ZedHub] " .. tostring(text or "")
+            })
+            local reqFn = (type(request) == "function" and request)
+                or (type(http_request) == "function" and http_request)
+                or (syn and type(syn.request) == "function" and syn.request)
+            if reqFn then
+                reqFn({
+                    Url = url,
+                    Method = "POST",
+                    Headers = { ["Content-Type"] = "application/json" },
+                    Body = payload
+                })
+            else
+                HttpService:PostAsync(url, payload, Enum.HttpContentType.ApplicationJson, false)
+            end
+        end)
+    end)
+end
+
 local consoleLogCount = 0
+local lastBuyLogKey = ""
+local lastBuyLogTime = 0
+
 local function AppendConsoleLog(message)
     pcall(function()
         if not ConsoleScroll or not ConsoleScroll.Parent then return end
@@ -1977,7 +2020,111 @@ local function AppendConsoleLog(message)
     end)
 end
 
+local function LogBoughtItem(itemName, sourceLabel)
+    local cleanName = (StipFlavourText(tostring(itemName or "")) or tostring(itemName or "")):gsub("^%s*(.-)%s*$", "%1")
+    if cleanName == "" then return end
+
+    local now = os.clock()
+    local dedupKey = tostring(sourceLabel or "") .. ":" .. cleanName:lower()
+    if dedupKey == lastBuyLogKey and (now - lastBuyLogTime) < 0.75 then
+        return
+    end
+    lastBuyLogKey = dedupKey
+    lastBuyLogTime = now
+
+    local msg = "Terbeli (" .. tostring(sourceLabel or "Shop") .. "): " .. cleanName
+    AppendConsoleLog(msg)
+    SendDiscordWebhookNotice(msg)
+end
+
 getgenv().ZedHubLog = AppendConsoleLog
+
+-- =========================================================================
+-- TAB SETTINGS: BUKA TUTUP PERFORMA & BUKA TUTUP WEBHOOK (WARNA PURPLE DAHLIA)
+-- =========================================================================
+local SecPerformance = CreateAccordionSection(TabSettings, "PERFORMA")
+
+local function SetPerformanceMode(active)
+    getgenv().ZedHubConfig.Settings.PerformanceMode = (active == true)
+    pcall(function()
+        if active then
+            Lighting.GlobalShadows = false
+            Lighting.FogEnd = 100000
+            for _, v in ipairs(Lighting:GetChildren()) do
+                if v:IsA("PostEffect") or v:IsA("Atmosphere") then
+                    v:SetAttribute("ZedSavedEnabled", v.Enabled)
+                    if v:IsA("PostEffect") then
+                        v.Enabled = false
+                    end
+                end
+            end
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                if obj:IsA("BasePart") then
+                    obj.Material = Enum.Material.SmoothPlastic
+                    obj.Reflectance = 0
+                elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+                    obj.Enabled = false
+                end
+            end
+            AppendConsoleLog("Performance mode ON (Low graphics & effects).")
+        else
+            Lighting.GlobalShadows = true
+            for _, v in ipairs(Lighting:GetChildren()) do
+                if v:IsA("PostEffect") then
+                    local saved = v:GetAttribute("ZedSavedEnabled")
+                    v.Enabled = (saved ~= false)
+                end
+            end
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+                    obj.Enabled = true
+                end
+            end
+            AppendConsoleLog("Performance mode OFF.")
+        end
+    end)
+end
+
+CreateToggle(SecPerformance, "Mode Performa Ringan", function(state)
+    SetPerformanceMode(state)
+end)
+
+local SecWebhook = CreateAccordionSection(TabSettings, "WEBHOOK")
+
+local WebhookInputBox = Instance.new("TextBox", SecWebhook)
+WebhookInputBox.BackgroundColor3 = DahliaBgRow
+WebhookInputBox.BackgroundTransparency = 0.35
+WebhookInputBox.BorderSizePixel = 0
+WebhookInputBox.Size = UDim2.new(1, 0, 0, 28)
+WebhookInputBox.Font = Enum.Font.Gotham
+WebhookInputBox.PlaceholderText = "🔗 Masukkan Discord Webhook URL..."
+WebhookInputBox.Text = ""
+WebhookInputBox.TextColor3 = Color3.fromRGB(252, 245, 255)
+WebhookInputBox.PlaceholderColor3 = Color3.fromRGB(216, 180, 254)
+WebhookInputBox.TextSize = 12
+WebhookInputBox.ClearTextOnFocus = false
+WebhookInputBox.ZIndex = 7
+Instance.new("UICorner", WebhookInputBox).CornerRadius = UDim.new(0, 4)
+
+local WebhookInputStroke = Instance.new("UIStroke", WebhookInputBox)
+WebhookInputStroke.Color = DahliaBorderSoft
+WebhookInputStroke.Transparency = 0.5
+
+WebhookInputBox.FocusLost:Connect(function()
+    local cleanUrl = tostring(WebhookInputBox.Text or ""):gsub("^%s*(.-)%s*$", "%1")
+    WebhookInputBox.Text = cleanUrl
+    getgenv().ZedHubConfig.Settings.WebhookUrl = cleanUrl
+    if cleanUrl ~= "" then
+        AppendConsoleLog("Webhook URL updated.")
+    end
+end)
+
+CreateToggle(SecWebhook, "Aktifkan Webhook", function(state)
+    local cleanUrl = tostring(WebhookInputBox.Text or ""):gsub("^%s*(.-)%s*$", "%1")
+    getgenv().ZedHubConfig.Settings.WebhookUrl = cleanUrl
+    getgenv().ZedHubConfig.Settings.WebhookEnabled = (state == true)
+    AppendConsoleLog(state and "Webhook enabled." or "Webhook disabled.")
+end)
 
 ClearConsoleBtn.MouseButton1Click:Connect(function()
     for _, child in ipairs(ConsoleScroll:GetChildren()) do
@@ -2107,6 +2254,7 @@ Fn14("Auto Buy Anubis Coin Shop", function()
         end
         if itemName and itemName ~= "" then
             TriggerAnubisBuy(itemName)
+            LogBoughtItem(itemName, "Anubis Coin Shop")
             task.wait(0.2)
         end
     end
@@ -2319,6 +2467,7 @@ Fn14("Auto Buy Gears", function()
 
     if v_6 then
         gameEvents.BuyGearStock:FireServer(v_6)
+        LogBoughtItem(v_6, "Auto Buy Gear")
     end
 end)
 
@@ -2334,6 +2483,7 @@ Fn14("Auto Buy All Gears", function()
 
     if v_6 then
         gameEvents.BuyGearStock:FireServer(v_6)
+        LogBoughtItem(v_6, "Auto Buy All Gear")
     end
 end)
 
@@ -2346,6 +2496,7 @@ Fn14("Auto Buy Eggs", function()
 
     if v_6 then
         gameEvents.BuyPetEgg:FireServer(v_6)
+        LogBoughtItem(v_6, "Auto Buy Egg")
     end
 end)
 
@@ -2357,6 +2508,7 @@ Fn14("Auto Buy All Eggs", function()
 
     if v_6 then
         gameEvents.BuyPetEgg:FireServer(v_6)
+        LogBoughtItem(v_6, "Auto Buy All Egg")
     end
 end)
 
@@ -2373,6 +2525,7 @@ Fn14("Auto Buy Seeds", function()
 
     if v_6 then
         gameEvents.BuySeedStock:FireServer("Shop", v_6)
+        LogBoughtItem(v_6, "Auto Buy Seed")
     end
 end)
 
@@ -2388,6 +2541,7 @@ Fn14("Auto Buy All Seeds", function()
 
     if v_6 then
         gameEvents.BuySeedStock:FireServer("Shop", v_6)
+        LogBoughtItem(v_6, "Auto Buy All Seed")
     end
 end)
 
@@ -2397,18 +2551,22 @@ task.spawn(function()
             if getgenv().ZedHubConfig.FallMarketBuy.Active then
                 for _, v_6 in ipairs(getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items) do
                     gameEvents.BuyEventShopStock:FireServer(v_6, "Fall Market Seed Shop")
+                    LogBoughtItem(v_6, "Fall Market Seed")
                     task.wait(0.5)
                 end
                 for _, v_6 in ipairs(getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items) do
                     gameEvents.BuyEventShopStock:FireServer(v_6, "Fall Market Gear Shop")
+                    LogBoughtItem(v_6, "Fall Market Gear")
                     task.wait(0.5)
                 end
                 for _, v_6 in ipairs(getgenv().ZedHubConfig.FallMarketBuy.FallCrate.Items) do
                     gameEvents.BuyEventShopStock:FireServer(v_6, "Fall Market Cosmetic Shop")
+                    LogBoughtItem(v_6, "Fall Market Cosmetic")
                     task.wait(0.5)
                 end
                 for _, v_6 in ipairs(getgenv().ZedHubConfig.FallMarketBuy.FallPets.Items) do
                     gameEvents.BuyEventShopStock:FireServer(v_6, "Fall Market Pet Shop")
+                    LogBoughtItem(v_6, "Fall Market Pet")
                     task.wait(0.5)
                 end
             end
