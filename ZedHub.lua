@@ -1771,7 +1771,7 @@ CreateSelectedDropdown(SecPrevent, "Prevent Sell Variant", scannedVariants, func
     getgenv().ZedHubConfig.PreventSellVariant = items
 end)
 
--- === TAB INFO: AVATAR ROBLOX + ZEDHUB DISCORD & YOUTUBE ===
+-- === TAB INFO: AVATAR ROBLOX + ZEDHUB DISCORD & YOUTUBE + CONSOLE ===
 local ProfileBody = CreateAccordionSection(TabInfo, "ROBLOX PROFILE")
 local ProfileCard = Instance.new("Frame", ProfileBody)
 ProfileCard.BackgroundColor3 = DahliaBgRow
@@ -1890,6 +1890,105 @@ local YoutubeStroke = Instance.new("UIStroke", YoutubeBtn)
 YoutubeStroke.Color = DahliaBorderSoft
 YoutubeStroke.Transparency = 0.35
 
+local ConsoleBody = CreateAccordionSection(TabInfo, "CONSOLE")
+
+local ConsoleTopRow = Instance.new("Frame", ConsoleBody)
+ConsoleTopRow.BackgroundTransparency = 1
+ConsoleTopRow.Size = UDim2.new(1, 0, 0, 24)
+ConsoleTopRow.ZIndex = 7
+
+local ConsoleStatusLbl = Instance.new("TextLabel", ConsoleTopRow)
+ConsoleStatusLbl.BackgroundTransparency = 1
+ConsoleStatusLbl.Position = UDim2.new(0, 2, 0, 0)
+ConsoleStatusLbl.Size = UDim2.new(0.7, 0, 1, 0)
+ConsoleStatusLbl.Font = Enum.Font.GothamBold
+ConsoleStatusLbl.Text = "🖥️ Output Log"
+ConsoleStatusLbl.TextColor3 = DahliaAccentText
+ConsoleStatusLbl.TextSize = 12
+ConsoleStatusLbl.TextXAlignment = Enum.TextXAlignment.Left
+ConsoleStatusLbl.ZIndex = 8
+
+local ClearConsoleBtn = Instance.new("TextButton", ConsoleTopRow)
+ClearConsoleBtn.BackgroundColor3 = DahliaBgRow
+ClearConsoleBtn.BackgroundTransparency = 0.3
+ClearConsoleBtn.BorderSizePixel = 0
+ClearConsoleBtn.Position = UDim2.new(0.73, 0, 0, 0)
+ClearConsoleBtn.Size = UDim2.new(0.27, 0, 1, 0)
+ClearConsoleBtn.Font = Enum.Font.GothamBold
+ClearConsoleBtn.Text = "Clear"
+ClearConsoleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ClearConsoleBtn.TextSize = 11.5
+ClearConsoleBtn.ZIndex = 8
+Instance.new("UICorner", ClearConsoleBtn).CornerRadius = UDim.new(0, 4)
+
+local ConsoleScroll = Instance.new("ScrollingFrame", ConsoleBody)
+ConsoleScroll.BackgroundColor3 = DahliaBgTop
+ConsoleScroll.BackgroundTransparency = 0.38
+ConsoleScroll.BorderSizePixel = 0
+ConsoleScroll.Size = UDim2.new(1, 0, 0, 96)
+ConsoleScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+ConsoleScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ConsoleScroll.ScrollBarThickness = 2
+ConsoleScroll.ZIndex = 7
+Instance.new("UICorner", ConsoleScroll).CornerRadius = UDim.new(0, 4)
+
+local ConsoleStroke = Instance.new("UIStroke", ConsoleScroll)
+ConsoleStroke.Color = DahliaBorderSoft
+ConsoleStroke.Transparency = 0.55
+
+local ConsoleListLayout = Instance.new("UIListLayout", ConsoleScroll)
+ConsoleListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ConsoleListLayout.Padding = UDim.new(0, 2)
+
+local ConsolePadding = Instance.new("UIPadding", ConsoleScroll)
+ConsolePadding.PaddingTop = UDim.new(0, 4)
+ConsolePadding.PaddingBottom = UDim.new(0, 4)
+ConsolePadding.PaddingLeft = UDim.new(0, 6)
+ConsolePadding.PaddingRight = UDim.new(0, 6)
+
+local consoleLogCount = 0
+local function AppendConsoleLog(message)
+    pcall(function()
+        if not ConsoleScroll or not ConsoleScroll.Parent then return end
+        consoleLogCount += 1
+        local children = {}
+        for _, child in ipairs(ConsoleScroll:GetChildren()) do
+            if child:IsA("TextLabel") then
+                table.insert(children, child)
+            end
+        end
+        if #children >= 60 then
+            children[1]:Destroy()
+        end
+
+        local stamp = os.date("%H:%M:%S")
+        local logLine = Instance.new("TextLabel", ConsoleScroll)
+        logLine.BackgroundTransparency = 1
+        logLine.Size = UDim2.new(1, 0, 0, 0)
+        logLine.AutomaticSize = Enum.AutomaticSize.Y
+        logLine.Font = Enum.Font.Code
+        logLine.Text = "[" .. stamp .. "] " .. tostring(message or "")
+        logLine.TextColor3 = Color3.fromRGB(242, 224, 255)
+        logLine.TextSize = 11
+        logLine.TextWrapped = true
+        logLine.TextXAlignment = Enum.TextXAlignment.Left
+        logLine.LayoutOrder = consoleLogCount
+        logLine.ZIndex = 8
+    end)
+end
+
+getgenv().ZedHubLog = AppendConsoleLog
+
+ClearConsoleBtn.MouseButton1Click:Connect(function()
+    for _, child in ipairs(ConsoleScroll:GetChildren()) do
+        if child:IsA("TextLabel") then
+            child:Destroy()
+        end
+    end
+    consoleLogCount = 0
+    AppendConsoleLog("Console cleared.")
+end)
+
 local function CopyLinkFeedback(btn, originalText, linkUrl)
     pcall(function()
         if type(setclipboard) == "function" then
@@ -1898,6 +1997,7 @@ local function CopyLinkFeedback(btn, originalText, linkUrl)
             toclipboard(linkUrl)
         end
     end)
+    AppendConsoleLog("Copied link: " .. tostring(linkUrl))
     btn.Text = "✅ Copied!"
     task.delay(1.2, function()
         if btn and btn.Parent then
@@ -1913,6 +2013,8 @@ end)
 YoutubeBtn.MouseButton1Click:Connect(function()
     CopyLinkFeedback(YoutubeBtn, "▶ YouTube", "https://youtube.com/@zedhub")
 end)
+
+AppendConsoleLog("ZedHub Purple Dahlia UI initialized.")
 
 -- =========================================================================
 -- BACKEND LOOP
