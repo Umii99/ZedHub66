@@ -654,7 +654,7 @@ local function ShouldPreventItem(tool)
 end
 
 -- =========================================================================
--- FUNGSI SELL, COLLECT, SUBMIT & TOOL (TERMASUK ANCIENT ARC + TRAIT LENGKAP)
+-- FUNGSI SELL, COLLECT, SUBMIT & TOOL (TURBO TRAIT + ANCIENT ARC)
 -- =========================================================================
 local sellFunction = {}
 local tbl6 = {
@@ -732,6 +732,11 @@ local toolFunction = {
 }
 
 local TRAIT_PLANT_KEYWORDS = {
+    fruit = {
+        "blueberry", "coconut", "mango", "dragon fruit", "strawberry", "apple",
+        "banana", "pear", "peach", "plum", "cherry", "pineapple", "watermelon",
+        "grape", "sugar apple", "fig", "papaya", "avocado", "kiwi", "melon"
+    },
     root = {
         "carrot", "turnip", "radish", "beetroot", "beet", "parsnip",
         "yam", "cassava", "ginger", "taro", "potato", "sweet potato", "burdock", "lotus root"
@@ -758,11 +763,11 @@ local TRAIT_PLANT_KEYWORDS = {
     vegetable = {
         "carrot", "tomato", "potato", "onion", "garlic", "cabbage", "lettuce",
         "spinach", "kale", "broccoli", "cauliflower", "corn", "pepper", "chili",
-        "cucumber", "zucchini", "eggplant", "pumpkin", "squash", "pea", "bean", "celery"
+        "cucumber", "zucchini", "eggplant", "pumpkin", "squash", "pea", "bean", "celery", "beanstalk"
     },
     flower = {
         "rose", "tulip", "lily", "daisy", "sunflower", "orchid", "dahlia",
-        "hibiscus", "lotus", "marigold", "lavender", "peony", "jasmine", "violet", "iris", "poppy"
+        "hibiscus", "lotus", "marigold", "lavender", "peony", "jasmine", "violet", "iris", "poppy", "daffodil"
     },
     tropical = {
         "coconut", "banana", "mango", "pineapple", "papaya", "guava",
@@ -770,7 +775,11 @@ local TRAIT_PLANT_KEYWORDS = {
     },
     leafy = {
         "lettuce", "spinach", "kale", "cabbage", "chard", "arugula",
-        "mint", "basil", "parsley", "cilantro", "herb", "clover", "fern", "beanstalk"
+        "mint", "basil", "parsley", "cilantro", "herb", "clover", "fern",
+        "beanstalk", "mango", "strawberry", "blueberry", "sugar apple", "tomato"
+    },
+    stalky = {
+        "beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"
     },
     spiky = {
         "cactus", "pineapple", "dragon fruit", "rose", "blackberry", "thistle", "agave", "prickly"
@@ -806,8 +815,9 @@ local function SplitTraitParts(rawTrait)
 end
 
 local lastTrackedTargetSignature = ""
-local lastCollectLogKey = ""
-local lastCollectLogTime = 0
+local turboPhysCache = {}
+local turboTraitCache = {}
+local turboLastTraitTime = 0
 
 local function GetPhysicalPlantList()
     local plants = {}
@@ -846,6 +856,46 @@ local function GetPhysicalPlantList()
     return plants
 end
 
+local function GetTurboTraitTargets()
+    local now = os.clock()
+    if (now - turboLastTraitTime) < 0.6 and #turboTraitCache > 0 then
+        return turboTraitCache
+    end
+    turboLastTraitTime = now
+
+    local found = {}
+    local seen = {}
+
+    local function pushTrait(raw)
+        if type(raw) ~= "string" then return end
+        local cleaned = StripRichText(StipFlavourText(raw) or raw):gsub("^%s*(.-)%s*$", "%1"):lower()
+        if cleaned ~= "" and not seen[cleaned] then
+            seen[cleaned] = true
+            table.insert(found, cleaned)
+        end
+    end
+
+    pcall(function()
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if v.Name == "AncientArc" then
+                for _, u in ipairs(v:GetDescendants()) do
+                    if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
+                        local t = u.Text:gsub("<[^>]->", ""):match("[Ll]ooking%s+for%s+([%w%s%-]+)%s+[Pp]lants?")
+                        if t then
+                            pushTrait(t)
+                        end
+                    end
+                end
+            end
+        end
+    end)
+
+    if #found > 0 then
+        turboTraitCache = found
+    end
+    return turboTraitCache
+end
+
 local function GetAncientArcRequiredData()
     local names = {}
     local seen = {}
@@ -870,6 +920,10 @@ local function GetAncientArcRequiredData()
     end
 
     pcall(function()
+        for _, t in ipairs(GetTurboTraitTargets()) do
+            addTarget(t)
+        end
+
         for _, ancientArc in ipairs(workspace:GetDescendants()) do
             if ancientArc.Name == "AncientArc" then
                 for _, desc in ipairs(ancientArc:GetDescendants()) do
@@ -901,8 +955,6 @@ local function GetAncientArcRequiredData()
     local sig = table.concat(names, "|")
     if sig ~= lastTrackedTargetSignature then
         lastTrackedTargetSignature = sig
-        lastCollectLogKey = ""
-        lastCollectLogTime = 0
     end
 
     if getgenv().ZedHubConfig then
@@ -1766,6 +1818,7 @@ CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
     getgenv().ZedHubConfig.AutoCollect = state
     enabled["Auto Collect Required Fruit"] = state
     if state then
+        turboLastTraitTime = 0
         pcall(GetAncientArcRequiredData)
     end
 end)
@@ -1804,6 +1857,7 @@ CreateToggle(SecAncientTrials, "Auto Colection Require Fruits", function(state)
     getgenv().ZedHubConfig.AutoCollect = state
     enabled["Auto Collect Required Fruit"] = state
     if state then
+        turboLastTraitTime = 0
         pcall(GetAncientArcRequiredData)
     end
 end)
@@ -2305,211 +2359,146 @@ local Fn14 = function(optionName, callback)
     end)
 end
 
-Fn14("Auto Collect Required Fruit", function()
-    if not IsAncientArcCollectActive() then
-        return
-    end
-
-    local function logThrottled(key, interval, msg)
-        local now = os.clock()
-        if key ~= lastCollectLogKey or (now - lastCollectLogTime) >= interval then
-            lastCollectLogKey = key
-            lastCollectLogTime = now
-            AppendConsoleLog(msg)
-        end
-    end
-
-    local tbl10 = {}
-    local seenTargets = {}
-
-    local function addTargetName(val)
-        if type(val) ~= "string" then return end
-        local cleaned = CleanMatchString(val)
-        if cleaned ~= "" and not seenTargets[cleaned] then
-            seenTargets[cleaned] = true
-            table.insert(tbl10, cleaned)
-        end
-    end
-
-    if type(managers2) == "table" and type(managers2.GetPlantTrait) == "function" then
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        local waitTime = 0.35
         pcall(function()
-            local arg = (type(fn16) == "function") and fn16() or nil
-            local ok, plantTrait = pcall(managers2.GetPlantTrait, managers2, arg)
-            if ok and plantTrait then
-                if type(plantTrait) == "function" then
-                    for k, v in plantTrait, nil, nil do
-                        if v ~= false then
-                            addTargetName(type(k) == "string" and k or v)
+            if not IsAncientArcCollectActive() then
+                return
+            end
+
+            if type(toolFunction) == "table" and type(toolFunction.IsMaxInventory) == "function" and toolFunction.IsMaxInventory() then
+                waitTime = 1
+                return
+            end
+
+            local collectRemote = FindCollectRemote()
+            if not collectRemote then
+                return
+            end
+
+            if #turboPhysCache == 0 or not turboPhysCache[1] or not turboPhysCache[1].Parent then
+                table.clear(turboPhysCache)
+                for _, d in ipairs(workspace:GetDescendants()) do
+                    if d.Name == "Plants_Physical" then
+                        table.insert(turboPhysCache, d)
+                    end
+                end
+            end
+
+            local targets = {}
+            local seenTargets = {}
+
+            local function addTarget(raw)
+                if type(raw) ~= "string" then return end
+                local cleaned = CleanMatchString(raw)
+                if cleaned ~= "" and not seenTargets[cleaned] then
+                    seenTargets[cleaned] = true
+                    table.insert(targets, cleaned)
+                end
+            end
+
+            for _, t in ipairs(GetTurboTraitTargets()) do
+                addTarget(t)
+            end
+
+            if #targets == 0 and type(managers2) == "table" and type(managers2.GetPlantTrait) == "function" then
+                local arg = (type(fn16) == "function") and fn16() or nil
+                local ok, plantTrait = pcall(managers2.GetPlantTrait, managers2, arg)
+                if ok and plantTrait then
+                    if type(plantTrait) == "function" then
+                        for k, v in plantTrait, nil, nil do
+                            if v ~= false then
+                                addTarget(type(k) == "string" and k or v)
+                            end
+                        end
+                    elseif type(plantTrait) == "table" then
+                        for k, v in pairs(plantTrait) do
+                            if type(k) == "string" and v ~= false then
+                                addTarget(k)
+                            elseif type(v) == "string" then
+                                addTarget(v)
+                            end
+                        end
+                    elseif type(plantTrait) == "string" then
+                        addTarget(plantTrait)
+                    end
+                end
+            end
+
+            if #targets == 0 then
+                local reqList = GetAncientArcRequiredData()
+                if type(reqList) == "table" then
+                    for _, reqName in ipairs(reqList) do
+                        addTarget(reqName)
+                    end
+                end
+            end
+
+            if #targets == 0 then
+                return
+            end
+
+            local function hitPlant(plantInst)
+                if not plantInst then return false end
+                local pName = CleanMatchString(plantInst.Name)
+                for _, t in ipairs(targets) do
+                    for _, part in ipairs(SplitTraitParts(t)) do
+                        local lowPart = CleanMatchString(part)
+                        if lowPart ~= "" then
+                            if pName ~= "" and pName:find(lowPart, 1, true) then
+                                return true
+                            end
+                            local kwList = TRAIT_PLANT_KEYWORDS[lowPart]
+                            if type(kwList) == "table" and pName ~= "" then
+                                for _, kw in ipairs(kwList) do
+                                    local lowKw = tostring(kw or ""):lower()
+                                    if lowKw ~= "" and pName:find(lowKw, 1, true) then
+                                        return true
+                                    end
+                                end
+                            end
+                            if InstanceHasTrait(plantInst, lowPart) then
+                                return true
+                            end
                         end
                     end
-                elseif type(plantTrait) == "table" then
-                    for k, v in pairs(plantTrait) do
-                        if type(k) == "string" and v ~= false then
-                            addTargetName(k)
-                        elseif type(v) == "string" then
-                            addTargetName(v)
-                        end
+                end
+                return false
+            end
+
+            for _, d in ipairs(turboPhysCache) do
+                if not IsAncientArcCollectActive() or not d.Parent then
+                    break
+                end
+                for _, p in ipairs(d:GetChildren()) do
+                    if not IsAncientArcCollectActive() then
+                        break
                     end
-                elseif type(plantTrait) == "string" then
-                    addTargetName(plantTrait)
-                end
-            end
-        end)
-    end
-
-    if #tbl10 == 0 and type(GetAncientArcRequiredData) == "function" then
-        pcall(function()
-            local reqList = GetAncientArcRequiredData()
-            if type(reqList) == "table" then
-                for _, reqName in ipairs(reqList) do
-                    addTargetName(reqName)
-                end
-            end
-        end)
-    end
-
-    if #tbl10 == 0 then
-        logThrottled("no_target", 4, "Collect Required: tidak ada trait/tanaman target di AncientArc.")
-        return
-    end
-
-    local v_6 = GetPhysicalPlantList()
-    if type(v_6) ~= "table" or #v_6 == 0 then
-        logThrottled("no_plants", 4, "Collect Required: daftar tanaman kosong (" .. table.concat(tbl10, ", ") .. ").")
-        return
-    end
-
-    local samplePlants = {}
-    for idx = 1, math.min(#v_6, 6) do
-        table.insert(samplePlants, tostring(v_6[idx] and v_6[idx].Name))
-    end
-    logThrottled("dbg_scan_" .. table.concat(tbl10, ","), 4, "DBG SCAN: tbl10=[" .. table.concat(tbl10, ", ") .. "] | sample=" .. table.concat(samplePlants, ", "))
-
-    local collectRemote = FindCollectRemote()
-    if not collectRemote then
-        logThrottled("no_remote", 4, "Collect Required: remote Crops.Collect tidak ditemukan.")
-        return
-    end
-
-    local firedCount = 0
-    local matchedPlantCount = 0
-
-    local function collectTargetInstance(targetInst)
-        if not targetInst or not targetInst.Parent then
-            return
-        end
-        local isFav = false
-        pcall(function()
-            isFav = targetInst:GetAttribute("Favorited") == true
-        end)
-        if isFav then
-            return
-        end
-        pcall(function()
-            collectRemote:FireServer({ targetInst })
-            firedCount += 1
-        end)
-        pcall(function()
-            collectRemote:FireServer(targetInst)
-        end)
-    end
-
-    local function matchesSingleTarget(inst, reqLow)
-        if not inst or reqLow == "" then return false end
-        local pName = CleanMatchString(inst.Name)
-        if pName ~= "" and (pName == reqLow or pName:find(reqLow, 1, true)) then
-            return true
-        end
-        local kwList = TRAIT_PLANT_KEYWORDS[reqLow]
-        if type(kwList) == "table" and pName ~= "" then
-            for _, kw in ipairs(kwList) do
-                local lowKw = tostring(kw or ""):lower()
-                if lowKw ~= "" and (pName == lowKw or pName:find(lowKw, 1, true)) then
-                    return true
-                end
-            end
-        end
-        if InstanceHasTrait(inst, reqLow) then
-            return true
-        end
-        return false
-    end
-
-    local function plantMatchesAnyTarget(plantInst)
-        if not plantInst then return false end
-        for _, reqName in ipairs(tbl10) do
-            for _, partName in ipairs(SplitTraitParts(reqName)) do
-                local reqLow = CleanMatchString(partName)
-                if reqLow ~= "" then
-                    if matchesSingleTarget(plantInst, reqLow) then
-                        return true
-                    end
-                    for _, desc in ipairs(plantInst:GetDescendants()) do
-                        if matchesSingleTarget(desc, reqLow) then
-                            return true
+                    if p:GetAttribute("Favorited") ~= true and hitPlant(p) then
+                        for _, fn in ipairs({ "Fruits", "Fruit_Spawn" }) do
+                            local f = p:FindFirstChild(fn)
+                            if f then
+                                for _, it in ipairs(f:GetDescendants()) do
+                                    if not IsAncientArcCollectActive() then
+                                        break
+                                    end
+                                    if (it:IsA("BasePart") or it:IsA("Model")) and it:GetAttribute("Favorited") ~= true then
+                                        pcall(collectRemote.FireServer, collectRemote, { it })
+                                        task.wait(0.025)
+                                    end
+                                end
+                            end
+                            if not IsAncientArcCollectActive() then
+                                break
+                            end
                         end
                     end
                 end
             end
-        end
-        return false
+        end)
+        task.wait(waitTime)
     end
-
-    for i = 1, #v_6 do
-        if not IsAncientArcCollectActive() then
-            break
-        end
-
-        if type(toolFunction) == "table" and type(toolFunction.IsMaxInventory) == "function" and toolFunction.IsMaxInventory() then
-            break
-        end
-
-        local v_7 = v_6[i]
-        if v_7 and v_7.Parent then
-            local pName = CleanMatchString(v_7.Name)
-            if pName:find("coconut", 1, true) or pName:find("sweet", 1, true) then
-                local fs = v_7:FindFirstChild("Fruit_Spawn")
-                local fsCount = fs and #fs:GetDescendants() or 0
-                logThrottled("dbg_target_inst", 2, "DBG INST: name=" .. tostring(v_7.Name) .. " | match=" .. tostring(plantMatchesAnyTarget(v_7)) .. " | fsDesc=" .. tostring(fsCount))
-            end
-
-            local isFav = false
-            pcall(function()
-                isFav = v_7:GetAttribute("Favorited") == true
-            end)
-
-            if not isFav and plantMatchesAnyTarget(v_7) then
-                matchedPlantCount += 1
-                local fs = v_7:FindFirstChild("Fruit_Spawn")
-                local fsCount = fs and #fs:GetDescendants() or 0
-                logThrottled("dbg_hit", 2, "DBG HIT: plant=" .. tostring(v_7.Name) .. " | fsDesc=" .. tostring(fsCount))
-
-                local collectedChild = false
-                if fs then
-                    for _, ch in ipairs(fs:GetDescendants()) do
-                        if ch:IsA("Model") or ch:IsA("BasePart") then
-                            collectTargetInstance(ch)
-                            collectedChild = true
-                            task.wait(0.015)
-                        end
-                    end
-                end
-
-                if not collectedChild then
-                    collectTargetInstance(v_7)
-                    task.wait(0.015)
-                end
-            end
-        end
-    end
-
-    if firedCount > 0 then
-        logThrottled("fired_" .. table.concat(tbl10, ","), 1.5, "Collect Required: cocok " .. tostring(matchedPlantCount) .. ", kirim panen " .. tostring(firedCount) .. "x [" .. table.concat(tbl10, ", ") .. "]")
-    else
-        logThrottled("no_match_" .. table.concat(tbl10, ","), 4, "Collect Required: 0 cocok untuk [" .. table.concat(tbl10, ", ") .. "] dari " .. tostring(#v_6) .. " tanaman.")
-    end
-
-    task.wait(0.8)
 end)
 
 Fn14("Auto Submit Required Fruit", function()
