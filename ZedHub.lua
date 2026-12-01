@@ -804,10 +804,29 @@ local function MatchesRequiredPlantName(rawName, requiredList)
     if type(rawName) ~= "string" or rawName == "" or type(requiredList) ~= "table" then
         return false
     end
-    local cleanName = (StipFlavourText(rawName) or rawName):gsub("^%s*(.-)%s*$", "%1")
-    return table.find(requiredList, rawName) ~= nil
-        or table.find(requiredList, cleanName) ~= nil
-        or table.find(requiredList, cleanName:lower()) ~= nil
+    local cleanName = ((StipFlavourText(rawName) or rawName):gsub("^%s*(.-)%s*$", "%1")):lower()
+    for _, reqItem in ipairs(requiredList) do
+        if type(reqItem) == "string" and reqItem ~= "" then
+            local cleanReq = ((StipFlavourText(reqItem) or reqItem):gsub("^%s*(.-)%s*$", "%1")):lower()
+            if cleanName == cleanReq or (cleanReq ~= "" and cleanName:find(cleanReq, 1, true)) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function FindCollectRemote()
+    local cropsFolder = gameEvents:FindFirstChild("Crops")
+    local direct = cropsFolder and cropsFolder:FindFirstChild("Collect")
+    if direct and direct:IsA("RemoteEvent") then
+        return direct
+    end
+    local fallback = gameEvents:FindFirstChild("Collect", true)
+    if fallback and fallback:IsA("RemoteEvent") then
+        return fallback
+    end
+    return nil
 end
 
 local function FindAncientArcSubmitRemote()
@@ -877,7 +896,7 @@ local function GetPhysicalPlantList()
         local ok, farmPath = pcall(modules.GetFarmPath, "Plants_Physical")
         if ok and farmPath then
             local okList, list = pcall(collection.GetPlantList, farmPath, {})
-            if okList and type(list) == "table" then
+            if okList and type(list) == "table" and #list > 0 then
                 return list
             end
         end
@@ -1989,6 +2008,8 @@ end
 local consoleLogCount = 0
 local lastBuyLogKey = ""
 local lastBuyLogTime = 0
+local lastCollectLogKey = ""
+local lastCollectLogTime = 0
 
 local function AppendConsoleLog(message)
     pcall(function()
@@ -2185,13 +2206,30 @@ Fn14("Auto Collect Required Fruit", function()
 
     local requiredList = GetAncientArcRequiredData()
     if #requiredList == 0 then
+        local now = os.clock()
+        if "no_req" ~= lastCollectLogKey or (now - lastCollectLogTime) >= 4 then
+            lastCollectLogKey = "no_req"
+            lastCollectLogTime = now
+            AppendConsoleLog("Required Collection: menunggu daftar tanaman target.")
+        end
         task.wait(1)
         return
     end
 
     local plantList = GetPhysicalPlantList()
-    local collectRemote = gameEvents:FindFirstChild("Crops") and gameEvents.Crops:FindFirstChild("Collect")
+    local collectRemote = FindCollectRemote()
+    if not collectRemote then
+        local now = os.clock()
+        if "no_remote" ~= lastCollectLogKey or (now - lastCollectLogTime) >= 4 then
+            lastCollectLogKey = "no_remote"
+            lastCollectLogTime = now
+            AppendConsoleLog("Required Collection: remote Collect tidak ditemukan.")
+        end
+        task.wait(1)
+        return
+    end
 
+    local collectedCount = 0
     for i = 1, #plantList do
         if not IsAncientArcCollectActive() then
             break
@@ -2200,13 +2238,22 @@ Fn14("Auto Collect Required Fruit", function()
         if not toolFunction.IsMaxInventory() then
             local plantObj = plantList[i]
             if plantObj and not plantObj:GetAttribute("Favorited") and MatchesRequiredPlantName(plantObj.Name, requiredList) then
-                if collectRemote and collectRemote:IsA("RemoteEvent") then
-                    collectRemote:FireServer({ plantObj })
-                end
+                collectRemote:FireServer({ plantObj })
+                collectedCount += 1
                 task.wait(0.02)
             end
         else
             break
+        end
+    end
+
+    if collectedCount > 0 then
+        local now = os.clock()
+        local key = "collected_" .. table.concat(requiredList, ",")
+        if key ~= lastCollectLogKey or (now - lastCollectLogTime) >= 1.5 then
+            lastCollectLogKey = key
+            lastCollectLogTime = now
+            AppendConsoleLog("Required Collection: memanen " .. tostring(collectedCount) .. "x " .. table.concat(requiredList, ", "))
         end
     end
 
