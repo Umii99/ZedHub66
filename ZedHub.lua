@@ -810,25 +810,39 @@ local lastCollectLogKey = ""
 local lastCollectLogTime = 0
 
 local function GetPhysicalPlantList()
-    if type(collection.GetPlantList) == "function" and type(modules.GetFarmPath) == "function" then
-        local ok, farmPath = pcall(modules.GetFarmPath, "Plants_Physical")
-        if ok and farmPath then
-            local okList, list = pcall(collection.GetPlantList, farmPath, {})
-            if okList and type(list) == "table" and #list > 0 then
-                return list
-            end
+    local plants = {}
+    local seen = {}
+
+    local function addInst(inst)
+        if inst and not seen[inst] then
+            seen[inst] = true
+            table.insert(plants, inst)
         end
     end
 
-    local plants = {}
+    if type(collection.GetPlantList) == "function" and type(modules.GetFarmPath) == "function" then
+        pcall(function()
+            local farmPath = modules.GetFarmPath("Plants_Physical")
+            if farmPath then
+                local list = collection.GetPlantList(farmPath, {})
+                if type(list) == "table" then
+                    for _, item in ipairs(list) do
+                        addInst(item)
+                    end
+                end
+            end
+        end)
+    end
+
     local farm = workspace:FindFirstChild("Farm") or workspace
     for _, desc in ipairs(farm:GetDescendants()) do
         if desc.Name == "Plants_Physical" then
             for _, child in ipairs(desc:GetChildren()) do
-                table.insert(plants, child)
+                addInst(child)
             end
         end
     end
+
     return plants
 end
 
@@ -906,7 +920,7 @@ end
 local function InstanceHasTrait(inst, targetLow)
     if not inst or targetLow == "" then return false end
 
-    local attrKeys = { "Trait", "Traits", "PlantTrait", "Category", "Type", "Tags" }
+    local attrKeys = { "Trait", "Traits", "PlantTrait", "Category", "Type", "Tags", "Name", "FruitName", "PlantName" }
     for _, key in ipairs(attrKeys) do
         local val = inst:GetAttribute(key)
         if type(val) == "string" and val:lower():find(targetLow, 1, true) then
@@ -2395,29 +2409,45 @@ Fn14("Auto Collect Required Fruit", function()
             collectRemote:FireServer({ targetInst })
             firedCount += 1
         end)
+        pcall(function()
+            collectRemote:FireServer(targetInst)
+        end)
+    end
+
+    local function matchesSingleTarget(inst, reqLow)
+        if not inst or reqLow == "" then return false end
+        local pName = CleanMatchString(inst.Name)
+        if pName ~= "" and (pName == reqLow or pName:find(reqLow, 1, true)) then
+            return true
+        end
+        local kwList = TRAIT_PLANT_KEYWORDS[reqLow]
+        if type(kwList) == "table" and pName ~= "" then
+            for _, kw in ipairs(kwList) do
+                local lowKw = tostring(kw or ""):lower()
+                if lowKw ~= "" and (pName == lowKw or pName:find(lowKw, 1, true)) then
+                    return true
+                end
+            end
+        end
+        if InstanceHasTrait(inst, reqLow) then
+            return true
+        end
+        return false
     end
 
     local function plantMatchesAnyTarget(plantInst)
         if not plantInst then return false end
-        local pName = CleanMatchString(plantInst.Name)
         for _, reqName in ipairs(tbl10) do
             for _, partName in ipairs(SplitTraitParts(reqName)) do
                 local reqLow = CleanMatchString(partName)
                 if reqLow ~= "" then
-                    if pName ~= "" and (pName == reqLow or pName:find(reqLow, 1, true)) then
+                    if matchesSingleTarget(plantInst, reqLow) then
                         return true
                     end
-                    local kwList = TRAIT_PLANT_KEYWORDS[reqLow]
-                    if type(kwList) == "table" and pName ~= "" then
-                        for _, kw in ipairs(kwList) do
-                            local lowKw = tostring(kw or ""):lower()
-                            if lowKw ~= "" and (pName == lowKw or pName:find(lowKw, 1, true)) then
-                                return true
-                            end
+                    for _, desc in ipairs(plantInst:GetDescendants()) do
+                        if matchesSingleTarget(desc, reqLow) then
+                            return true
                         end
-                    end
-                    if InstanceHasTrait(plantInst, reqLow) then
-                        return true
                     end
                 end
             end
@@ -2436,10 +2466,11 @@ Fn14("Auto Collect Required Fruit", function()
 
         local v_7 = v_6[i]
         if v_7 and v_7.Parent then
-            if plantMatchesAnyTarget(v_7) then
+            local pName = CleanMatchString(v_7.Name)
+            if pName:find("coconut", 1, true) or pName:find("sweet", 1, true) then
                 local fs = v_7:FindFirstChild("Fruit_Spawn")
                 local fsCount = fs and #fs:GetDescendants() or 0
-                logThrottled("dbg_hit", 2, "DBG HIT: plant=" .. tostring(v_7.Name) .. " | fsDesc=" .. tostring(fsCount))
+                logThrottled("dbg_target_inst", 2, "DBG INST: name=" .. tostring(v_7.Name) .. " | match=" .. tostring(plantMatchesAnyTarget(v_7)) .. " | fsDesc=" .. tostring(fsCount))
             end
 
             local isFav = false
@@ -2449,11 +2480,13 @@ Fn14("Auto Collect Required Fruit", function()
 
             if not isFav and plantMatchesAnyTarget(v_7) then
                 matchedPlantCount += 1
-                local collectedChild = false
+                local fs = v_7:FindFirstChild("Fruit_Spawn")
+                local fsCount = fs and #fs:GetDescendants() or 0
+                logThrottled("dbg_hit", 2, "DBG HIT: plant=" .. tostring(v_7.Name) .. " | fsDesc=" .. tostring(fsCount))
 
-                local fruitSpawn = v_7:FindFirstChild("Fruit_Spawn")
-                if fruitSpawn then
-                    for _, ch in ipairs(fruitSpawn:GetDescendants()) do
+                local collectedChild = false
+                if fs then
+                    for _, ch in ipairs(fs:GetDescendants()) do
                         if ch:IsA("Model") or ch:IsA("BasePart") then
                             collectTargetInstance(ch)
                             collectedChild = true
