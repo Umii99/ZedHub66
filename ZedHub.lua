@@ -165,6 +165,29 @@ local function StipFlavourText(arg)
     return nil
 end
 
+local function StripRichText(str)
+    local s = tostring(str or "")
+    s = s:gsub("<[^>]->", "")
+    s = s:gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"):gsub("&quot;", '"')
+    return s:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
+end
+
+local function ExtractTraitFromText(rawText)
+    local plain = StripRichText(rawText)
+    if plain == "" then return nil end
+
+    local traitMatch = plain:match("[Ll]ooking%s+for%s+([A-Za-z0-9%s%-]+)%s+[Pp]lants?")
+    if traitMatch and traitMatch ~= "" then
+        return traitMatch:gsub("^%s*(.-)%s*$", "%1")
+    end
+
+    if not plain:find("/") and not plain:match("^%d+:%d+$") and #plain <= 30 then
+        return plain
+    end
+
+    return nil
+end
+
 local function CanonicalItemKey(str)
     local s = tostring(str or ""):lower()
     s = s:gsub("%b[]", "")
@@ -699,69 +722,6 @@ local toolFunction = {
     end
 }
 
-local function GetPhysicalPlantList()
-    if type(collection.GetPlantList) == "function" and type(modules.GetFarmPath) == "function" then
-        local ok, farmPath = pcall(modules.GetFarmPath, "Plants_Physical")
-        if ok and farmPath then
-            local okList, list = pcall(collection.GetPlantList, farmPath, {})
-            if okList and type(list) == "table" and #list > 0 then
-                return list
-            end
-        end
-    end
-
-    local plants = {}
-    local farm = workspace:FindFirstChild("Farm") or workspace
-    for _, desc in ipairs(farm:GetDescendants()) do
-        if desc.Name == "Plants_Physical" then
-            for _, child in ipairs(desc:GetChildren()) do
-                table.insert(plants, child)
-            end
-        end
-    end
-    return plants
-end
-
-local function DebugAncientArcAndFarm()
-    pcall(function()
-        local arc = workspace:FindFirstChild("AncientArc", true)
-        if not arc then
-            if type(getgenv().ZedHubLog) == "function" then
-                getgenv().ZedHubLog("TEST AncientArc: TIDAK ditemukan di workspace.")
-            end
-        else
-            if type(getgenv().ZedHubLog) == "function" then
-                getgenv().ZedHubLog("TEST AncientArc: DITEMUKAN -> " .. arc:GetFullName())
-            end
-            local foundText = false
-            for _, d in ipairs(arc:GetDescendants()) do
-                if d:IsA("TextLabel") or d:IsA("TextButton") then
-                    foundText = true
-                    if type(getgenv().ZedHubLog) == "function" then
-                        getgenv().ZedHubLog("ARC [" .. d.Name .. "]: " .. tostring(d.Text))
-                    end
-                end
-            end
-            if not foundText and type(getgenv().ZedHubLog) == "function" then
-                getgenv().ZedHubLog("ARC: Tidak ada TextLabel/TextButton di dalam AncientArc.")
-            end
-        end
-
-        local names = {}
-        local seen = {}
-        for _, p in ipairs(GetPhysicalPlantList()) do
-            local n = tostring(p.Name or "")
-            if n ~= "" and not seen[n] then
-                seen[n] = true
-                table.insert(names, n)
-            end
-        end
-        if type(getgenv().ZedHubLog) == "function" then
-            getgenv().ZedHubLog("TEST Plants_Physical (" .. tostring(#names) .. "): " .. table.concat(names, ", "))
-        end
-    end)
-end
-
 local function GetAncientArcRequiredData()
     local names = {}
     local seen = {}
@@ -769,22 +729,35 @@ local function GetAncientArcRequiredData()
     local reqVariant = nil
     local reqExtra = nil
 
-    local function addPlantName(raw)
+    local function addTarget(raw)
         if type(raw) ~= "string" or raw == "" then
             return
         end
-        local cleaned = StipFlavourText(raw) or raw
-        cleaned = cleaned:gsub("%s*[Ss]eed$", ""):gsub("^%s*(.-)%s*$", "%1")
-        local key = cleaned:lower()
-        if cleaned ~= "" and not seen[key] then
-            seen[key] = true
+        local cleaned = StripRichText(StipFlavourText(raw) or raw)
+        cleaned = cleaned:gsub("%s*[Ss]eed$", ""):gsub("[!%?]+$", ""):gsub("^%s*(.-)%s*$", "%1")
+        local low = cleaned:lower()
+        if cleaned == "" or low:find("kg", 1, true) or cleaned:match("^%d+:%d+$") then
+            return
+        end
+        if not seen[low] then
+            seen[low] = true
             table.insert(names, cleaned)
         end
     end
 
     pcall(function()
         local ancientArc = workspace:FindFirstChild("AncientArc", true)
-        local turnIn = ancientArc and (ancientArc:FindFirstChild("TurnIn", true) or ancientArc)
+        if not ancientArc then return end
+
+        local traitLabel = ancientArc:FindFirstChild("Trait", true)
+        if traitLabel and (traitLabel:IsA("TextLabel") or traitLabel:IsA("TextButton")) then
+            local extractedTrait = ExtractTraitFromText(traitLabel.Text)
+            if extractedTrait then
+                addTarget(extractedTrait)
+            end
+        end
+
+        local turnIn = ancientArc:FindFirstChild("TurnIn", true) or ancientArc
         local requestSign = turnIn and (turnIn:FindFirstChild("RequestSign", true) or turnIn)
         local surfaceGui = requestSign and (
             requestSign:IsA("SurfaceGui") and requestSign
@@ -792,57 +765,12 @@ local function GetAncientArcRequiredData()
         )
 
         if surfaceGui then
-            local infoLabel = surfaceGui:FindFirstChild("InfoLabel", true)
             local nameLabel = surfaceGui:FindFirstChild("NameLabel", true)
-            local allowedVariants = { Normal = true, Gold = true, Rainbow = true, Silver = true }
-
             if nameLabel and type(nameLabel.Text) == "string" and nameLabel.Text ~= "" then
-                addPlantName(nameLabel.Text)
-            end
-
-            local rawInfo = infoLabel and infoLabel.Text
-            if type(rawInfo) == "string" and rawInfo ~= "" then
-                local parts = {}
-                for match in string.gmatch(rawInfo, "([^,]+)") do
-                    parts[#parts + 1] = match:gsub("^%s+", ""):gsub("%s+$", "")
-                end
-
-                if parts[1] then
-                    reqCount = tonumber(parts[1]:match("([%d%.%-]+)"))
-                end
-
-                for i = 2, #parts do
-                    local token = parts[i]
-                    if allowedVariants[token] then
-                        reqVariant = token
-                    elseif token ~= "" then
-                        reqExtra = token
-                    end
-                end
+                addTarget(nameLabel.Text)
             end
         end
     end)
-
-    if type(managers2.GetPlantTrait) == "function" then
-        local ok, plantTrait = pcall(managers2.GetPlantTrait, managers2, fn16())
-        if ok and plantTrait then
-            if type(plantTrait) == "function" then
-                for k, v in plantTrait, nil, nil do
-                    if v ~= false then
-                        addPlantName(type(k) == "string" and k or v)
-                    end
-                end
-            elseif type(plantTrait) == "table" then
-                for k, v in pairs(plantTrait) do
-                    if type(k) == "string" and v ~= false then
-                        addPlantName(k)
-                    elseif type(v) == "string" then
-                        addPlantName(v)
-                    end
-                end
-            end
-        end
-    end
 
     if getgenv().ZedHubConfig then
         getgenv().ZedHubConfig.AncientArcRequirement = {
@@ -854,6 +782,54 @@ local function GetAncientArcRequiredData()
     end
 
     return names, reqCount, reqVariant, reqExtra
+end
+
+local function InstanceHasTrait(inst, targetLow)
+    if not inst or targetLow == "" then return false end
+
+    local attrKeys = { "Trait", "Traits", "PlantTrait", "Category", "Type", "Tags" }
+    for _, key in ipairs(attrKeys) do
+        local val = inst:GetAttribute(key)
+        if type(val) == "string" and val:lower():find(targetLow, 1, true) then
+            return true
+        elseif type(val) == "table" then
+            for _, v in pairs(val) do
+                if type(v) == "string" and v:lower():find(targetLow, 1, true) then
+                    return true
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+local function IsTargetMatch(candidateName, inst, targetNames)
+    local cleanCand = ""
+    if type(candidateName) == "string" and candidateName ~= "" then
+        cleanCand = ((StipFlavourText and StipFlavourText(candidateName) or candidateName):gsub("^%s*(.-)%s*$", "%1")):lower()
+    end
+
+    for _, reqName in ipairs(targetNames) do
+        local reqLow = tostring(reqName or ""):lower()
+        if reqLow ~= "" then
+            if cleanCand ~= "" and (cleanCand == reqLow or cleanCand:find(reqLow, 1, true)) then
+                return true
+            end
+            if InstanceHasTrait(inst, reqLow) then
+                return true
+            end
+            if inst then
+                for _, desc in ipairs(inst:GetDescendants()) do
+                    if InstanceHasTrait(desc, reqLow) then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+
+    return false
 end
 
 local function GetRequiredPlantNames()
@@ -960,6 +936,29 @@ local function FireAncientArcSubmit(submitRemote)
             task.wait(0.08)
         end
     end)
+end
+
+local function GetPhysicalPlantList()
+    if type(collection.GetPlantList) == "function" and type(modules.GetFarmPath) == "function" then
+        local ok, farmPath = pcall(modules.GetFarmPath, "Plants_Physical")
+        if ok and farmPath then
+            local okList, list = pcall(collection.GetPlantList, farmPath, {})
+            if okList and type(list) == "table" and #list > 0 then
+                return list
+            end
+        end
+    end
+
+    local plants = {}
+    local farm = workspace:FindFirstChild("Farm") or workspace
+    for _, desc in ipairs(farm:GetDescendants()) do
+        if desc.Name == "Plants_Physical" then
+            for _, child in ipairs(desc:GetChildren()) do
+                table.insert(plants, child)
+            end
+        end
+    end
+    return plants
 end
 
 -- =========================================================================
@@ -1707,7 +1706,6 @@ CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
     enabled["Auto Collect Required Fruit"] = state
     if state then
         pcall(GetAncientArcRequiredData)
-        DebugAncientArcAndFarm()
     end
 end)
 CreateToggle(SecAncientArc, "Required Submit Plant", function(state)
@@ -1746,7 +1744,6 @@ CreateToggle(SecAncientTrials, "Auto Colection Require Fruits", function(state)
     enabled["Auto Collect Required Fruit"] = state
     if state then
         pcall(GetAncientArcRequiredData)
-        DebugAncientArcAndFarm()
     end
 end)
 CreateToggle(SecAncientTrials, "Auto Submit", function(state)
@@ -2278,31 +2275,7 @@ Fn14("Auto Collect Required Fruit", function()
         end
     end
 
-    pcall(function()
-        local arg = (type(fn16) == "function") and fn16() or nil
-        if type(managers2) == "table" and type(managers2.GetPlantTrait) == "function" then
-            local ok, plantTrait = pcall(managers2.GetPlantTrait, managers2, arg)
-            if ok and plantTrait then
-                if type(plantTrait) == "function" then
-                    for k, v in plantTrait, nil, nil do
-                        if v ~= false then
-                            addTargetName(type(k) == "string" and k or v)
-                        end
-                    end
-                elseif type(plantTrait) == "table" then
-                    for k, v in pairs(plantTrait) do
-                        if type(k) == "string" and v ~= false then
-                            addTargetName(k)
-                        elseif type(v) == "string" then
-                            addTargetName(v)
-                        end
-                    end
-                end
-            end
-        end
-    end)
-
-    if #targetNames == 0 and type(GetAncientArcRequiredData) == "function" then
+    if type(GetAncientArcRequiredData) == "function" then
         pcall(function()
             local reqList = GetAncientArcRequiredData()
             if type(reqList) == "table" then
@@ -2314,7 +2287,33 @@ Fn14("Auto Collect Required Fruit", function()
     end
 
     if #targetNames == 0 then
-        logThrottled("no_target", 4, "Collect Required: tidak ada nama tanaman target.")
+        pcall(function()
+            local arg = (type(fn16) == "function") and fn16() or nil
+            if type(managers2) == "table" and type(managers2.GetPlantTrait) == "function" then
+                local ok, plantTrait = pcall(managers2.GetPlantTrait, managers2, arg)
+                if ok and plantTrait then
+                    if type(plantTrait) == "function" then
+                        for k, v in plantTrait, nil, nil do
+                            if v ~= false then
+                                addTargetName(type(k) == "string" and k or v)
+                            end
+                        end
+                    elseif type(plantTrait) == "table" then
+                        for k, v in pairs(plantTrait) do
+                            if type(k) == "string" and v ~= false then
+                                addTargetName(k)
+                            elseif type(v) == "string" then
+                                addTargetName(v)
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+    if #targetNames == 0 then
+        logThrottled("no_target", 4, "Collect Required: tidak ada trait/tanaman target di AncientArc.")
         return
     end
 
@@ -2328,20 +2327,6 @@ Fn14("Auto Collect Required Fruit", function()
     if not collectRemote then
         logThrottled("no_remote", 4, "Collect Required: remote Crops.Collect tidak ditemukan.")
         return
-    end
-
-    local function isNameMatch(candidateName)
-        if type(candidateName) ~= "string" or candidateName == "" then
-            return false
-        end
-        local cleanCand = ((StipFlavourText and StipFlavourText(candidateName) or candidateName):gsub("^%s*(.-)%s*$", "%1")):lower()
-        for _, reqName in ipairs(targetNames) do
-            local reqLow = reqName:lower()
-            if cleanCand == reqLow or (reqLow ~= "" and cleanCand:find(reqLow, 1, true)) then
-                return true
-            end
-        end
-        return false
     end
 
     local firedCount = 0
@@ -2367,12 +2352,12 @@ Fn14("Auto Collect Required Fruit", function()
 
         local plantObj = plantList[i]
         if plantObj and not plantObj:GetAttribute("Favorited") then
-            local plantMatches = isNameMatch(plantObj.Name)
+            local plantMatches = IsTargetMatch(plantObj.Name, plantObj, targetNames)
             local collectedChild = false
 
             for _, desc in ipairs(plantObj:GetDescendants()) do
                 if desc:IsA("BasePart") or desc:IsA("Model") or desc:IsA("Folder") then
-                    if not desc:GetAttribute("Favorited") and (plantMatches or isNameMatch(desc.Name)) then
+                    if not desc:GetAttribute("Favorited") and (plantMatches or IsTargetMatch(desc.Name, desc, targetNames)) then
                         local dLow = desc.Name:lower()
                         if dLow:find("fruit", 1, true) or dLow:find("crop", 1, true) or plantMatches then
                             collectTargetInstance(desc)
