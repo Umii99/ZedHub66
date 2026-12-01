@@ -2230,24 +2230,37 @@ Fn14("Auto Collect Required Fruit", function()
     pcall(function()
         local arg = (type(fn16) == "function") and fn16() or nil
         if type(managers2) == "table" and type(managers2.GetPlantTrait) == "function" then
-            local plantTrait = managers2:GetPlantTrait(arg)
-            if type(plantTrait) == "function" then
-                for k, v in plantTrait, nil, nil do
-                    if v ~= false then
-                        addTargetName(type(k) == "string" and k or v)
+            local ok, plantTrait = pcall(managers2.GetPlantTrait, managers2, arg)
+            if ok and plantTrait then
+                if type(plantTrait) == "function" then
+                    for k, v in plantTrait, nil, nil do
+                        if v ~= false then
+                            addTargetName(type(k) == "string" and k or v)
+                        end
                     end
-                end
-            elseif type(plantTrait) == "table" then
-                for k, v in pairs(plantTrait) do
-                    if type(k) == "string" and v ~= false then
-                        addTargetName(k)
-                    elseif type(v) == "string" then
-                        addTargetName(v)
+                elseif type(plantTrait) == "table" then
+                    for k, v in pairs(plantTrait) do
+                        if type(k) == "string" and v ~= false then
+                            addTargetName(k)
+                        elseif type(v) == "string" then
+                            addTargetName(v)
+                        end
                     end
                 end
             end
         end
     end)
+
+    if #targetNames == 0 and type(GetAncientArcRequiredData) == "function" then
+        pcall(function()
+            local reqList = GetAncientArcRequiredData()
+            if type(reqList) == "table" then
+                for _, reqName in ipairs(reqList) do
+                    addTargetName(reqName)
+                end
+            end
+        end)
+    end
 
     if #targetNames == 0 then
         return
@@ -2278,6 +2291,32 @@ Fn14("Auto Collect Required Fruit", function()
         return
     end
 
+    local function isNameMatch(candidateName)
+        if type(candidateName) ~= "string" or candidateName == "" then
+            return false
+        end
+        local cleanCand = ((StipFlavourText and StipFlavourText(candidateName) or candidateName):gsub("^%s*(.-)%s*$", "%1")):lower()
+        for _, reqName in ipairs(targetNames) do
+            local reqLow = reqName:lower()
+            if cleanCand == reqLow or (reqLow ~= "" and cleanCand:find(reqLow, 1, true)) then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function collectTargetInstance(targetInst)
+        if not targetInst or not targetInst.Parent then
+            return
+        end
+        if targetInst:GetAttribute("Favorited") then
+            return
+        end
+        pcall(function()
+            collectRemote:FireServer({ targetInst })
+        end)
+    end
+
     for i = 1, #plantList do
         if not enabled["Auto Collect Required Fruit"] then
             break
@@ -2287,24 +2326,26 @@ Fn14("Auto Collect Required Fruit", function()
             break
         end
 
-        local v_7 = plantList[i]
-        if v_7 and not v_7:GetAttribute("Favorited") then
-            local rawPlantName = tostring(v_7.Name or "")
-            local cleanPlantName = (StipFlavourText and StipFlavourText(rawPlantName) or rawPlantName):gsub("^%s*(.-)%s*$", "%1")
-            local isMatch = false
+        local plantObj = plantList[i]
+        if plantObj and not plantObj:GetAttribute("Favorited") then
+            local plantMatches = isNameMatch(plantObj.Name)
+            local collectedChild = false
 
-            for _, reqName in ipairs(targetNames) do
-                local reqLow = reqName:lower()
-                if rawPlantName:lower() == reqLow or cleanPlantName:lower() == reqLow then
-                    isMatch = true
-                    break
+            for _, desc in ipairs(plantObj:GetDescendants()) do
+                if desc:IsA("BasePart") or desc:IsA("Model") or desc:IsA("Folder") then
+                    if not desc:GetAttribute("Favorited") and (plantMatches or isNameMatch(desc.Name)) then
+                        local dLow = desc.Name:lower()
+                        if dLow:find("fruit", 1, true) or dLow:find("crop", 1, true) or plantMatches then
+                            collectTargetInstance(desc)
+                            collectedChild = true
+                            task.wait(0.02)
+                        end
+                    end
                 end
             end
 
-            if isMatch then
-                pcall(function()
-                    collectRemote:FireServer({ v_7 })
-                end)
+            if plantMatches and not collectedChild then
+                collectTargetInstance(plantObj)
                 task.wait(0.02)
             end
         end
