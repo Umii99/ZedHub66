@@ -2436,11 +2436,10 @@ Fn14("Auto Collect Required Fruit", function()
 
         local v_7 = v_6[i]
         if v_7 and v_7.Parent then
-            local pName = CleanMatchString(v_7.Name)
-            if pName:find("coconut", 1, true) then
+            if plantMatchesAnyTarget(v_7) then
                 local fs = v_7:FindFirstChild("Fruit_Spawn")
                 local fsCount = fs and #fs:GetDescendants() or 0
-                logThrottled("dbg_coco", 3, "DBG COCO: name=" .. tostring(v_7.Name) .. " | match=" .. tostring(plantMatchesAnyTarget(v_7)) .. " | fsDesc=" .. tostring(fsCount))
+                logThrottled("dbg_hit", 2, "DBG HIT: plant=" .. tostring(v_7.Name) .. " | fsDesc=" .. tostring(fsCount))
             end
 
             local isFav = false
