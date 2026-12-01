@@ -859,6 +859,58 @@ local function SplitTraitParts(rawTrait)
     return parts
 end
 
+local lastTrackedTargetSignature = ""
+local lastCollectLogKey = ""
+local lastCollectLogTime = 0
+
+local function GetPhysicalPlantList()
+    if type(collection.GetPlantList) == "function" and type(modules.GetFarmPath) == "function" then
+        local ok, farmPath = pcall(modules.GetFarmPath, "Plants_Physical")
+        if ok and farmPath then
+            local okList, list = pcall(collection.GetPlantList, farmPath, {})
+            if okList and type(list) == "table" and #list > 0 then
+                return list
+            end
+        end
+    end
+
+    local plants = {}
+    local farm = workspace:FindFirstChild("Farm") or workspace
+    for _, desc in ipairs(farm:GetDescendants()) do
+        if desc.Name == "Plants_Physical" then
+            for _, child in ipairs(desc:GetChildren()) do
+                table.insert(plants, child)
+            end
+        end
+    end
+    return plants
+end
+
+local function LogCurrentArcAndFarmState()
+    pcall(function()
+        local logFn = (type(getgenv().ZedHubLog) == "function") and getgenv().ZedHubLog or print
+        local traitTexts = {}
+
+        for _, ancientArc in ipairs(workspace:GetDescendants()) do
+            if ancientArc.Name == "AncientArc" then
+                for _, desc in ipairs(ancientArc:GetDescendants()) do
+                    if desc.Name == "Trait" and (desc:IsA("TextLabel") or desc:IsA("TextButton")) then
+                        table.insert(traitTexts, tostring(desc.Text))
+                    end
+                end
+            end
+        end
+
+        local plantNames = {}
+        for _, p in ipairs(GetPhysicalPlantList()) do
+            table.insert(plantNames, tostring(p.Name))
+        end
+
+        logFn("ARC LIVE Trait=" .. (#traitTexts > 0 and table.concat(traitTexts, " | ") or "NONE"))
+        logFn("ARC LIVE Plants(" .. tostring(#plantNames) .. ")=" .. (#plantNames > 0 and table.concat(plantNames, ", ") or "EMPTY"))
+    end)
+end
+
 local function GetAncientArcRequiredData()
     local names = {}
     local seen = {}
@@ -883,31 +935,40 @@ local function GetAncientArcRequiredData()
     end
 
     pcall(function()
-        local ancientArc = workspace:FindFirstChild("AncientArc", true)
-        if not ancientArc then return end
+        for _, ancientArc in ipairs(workspace:GetDescendants()) do
+            if ancientArc.Name == "AncientArc" then
+                for _, desc in ipairs(ancientArc:GetDescendants()) do
+                    if desc.Name == "Trait" and (desc:IsA("TextLabel") or desc:IsA("TextButton")) then
+                        local extractedTrait = ExtractTraitFromText(desc.Text)
+                        if extractedTrait then
+                            addTarget(extractedTrait)
+                        end
+                    end
+                end
 
-        local traitLabel = ancientArc:FindFirstChild("Trait", true)
-        if traitLabel and (traitLabel:IsA("TextLabel") or traitLabel:IsA("TextButton")) then
-            local extractedTrait = ExtractTraitFromText(traitLabel.Text)
-            if extractedTrait then
-                addTarget(extractedTrait)
-            end
-        end
+                local turnIn = ancientArc:FindFirstChild("TurnIn", true) or ancientArc
+                local requestSign = turnIn and (turnIn:FindFirstChild("RequestSign", true) or turnIn)
+                local surfaceGui = requestSign and (
+                    requestSign:IsA("SurfaceGui") and requestSign
+                    or requestSign:FindFirstChildWhichIsA("SurfaceGui", true)
+                )
 
-        local turnIn = ancientArc:FindFirstChild("TurnIn", true) or ancientArc
-        local requestSign = turnIn and (turnIn:FindFirstChild("RequestSign", true) or turnIn)
-        local surfaceGui = requestSign and (
-            requestSign:IsA("SurfaceGui") and requestSign
-            or requestSign:FindFirstChildWhichIsA("SurfaceGui", true)
-        )
-
-        if surfaceGui then
-            local nameLabel = surfaceGui:FindFirstChild("NameLabel", true)
-            if nameLabel and type(nameLabel.Text) == "string" and nameLabel.Text ~= "" then
-                addTarget(nameLabel.Text)
+                if surfaceGui then
+                    local nameLabel = surfaceGui:FindFirstChild("NameLabel", true)
+                    if nameLabel and type(nameLabel.Text) == "string" and nameLabel.Text ~= "" then
+                        addTarget(nameLabel.Text)
+                    end
+                end
             end
         end
     end)
+
+    local sig = table.concat(names, "|")
+    if sig ~= lastTrackedTargetSignature then
+        lastTrackedTargetSignature = sig
+        lastCollectLogKey = ""
+        lastCollectLogTime = 0
+    end
 
     if getgenv().ZedHubConfig then
         getgenv().ZedHubConfig.AncientArcRequirement = {
@@ -1079,29 +1140,6 @@ local function FireAncientArcSubmit(submitRemote)
             task.wait(0.08)
         end
     end)
-end
-
-local function GetPhysicalPlantList()
-    if type(collection.GetPlantList) == "function" and type(modules.GetFarmPath) == "function" then
-        local ok, farmPath = pcall(modules.GetFarmPath, "Plants_Physical")
-        if ok and farmPath then
-            local okList, list = pcall(collection.GetPlantList, farmPath, {})
-            if okList and type(list) == "table" and #list > 0 then
-                return list
-            end
-        end
-    end
-
-    local plants = {}
-    local farm = workspace:FindFirstChild("Farm") or workspace
-    for _, desc in ipairs(farm:GetDescendants()) do
-        if desc.Name == "Plants_Physical" then
-            for _, child in ipairs(desc:GetChildren()) do
-                table.insert(plants, child)
-            end
-        end
-    end
-    return plants
 end
 
 -- =========================================================================
@@ -1849,6 +1887,7 @@ CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
     enabled["Auto Collect Required Fruit"] = state
     if state then
         pcall(GetAncientArcRequiredData)
+        pcall(LogCurrentArcAndFarmState)
     end
 end)
 CreateToggle(SecAncientArc, "Required Submit Plant", function(state)
@@ -2198,8 +2237,6 @@ end
 local consoleLogCount = 0
 local lastBuyLogKey = ""
 local lastBuyLogTime = 0
-local lastCollectLogKey = ""
-local lastCollectLogTime = 0
 
 local function AppendConsoleLog(message)
     pcall(function()
