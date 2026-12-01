@@ -111,6 +111,12 @@ local enabled = {
     ["Select Gears"] = getgenv().ZedHubConfig.MainShopBuy.MainGear.Items,
 }
 
+local requiredPlantCollectActive = false
+
+local function IsRequiredPlantCollectActive()
+    return requiredPlantCollectActive == true
+end
+
 local function SetShopFlag(shopKey, fieldKey, state)
     getgenv().ZedHubConfig = getgenv().ZedHubConfig or {}
     getgenv().ZedHubConfig.MainShopBuy = getgenv().ZedHubConfig.MainShopBuy or {}
@@ -703,27 +709,23 @@ local tbl6 = {
 }
 sellFunction = tbl6
 
-local turboCachedTF = nil
-local toolFunction = {
-    IsMaxInventory = function()
-        if not turboCachedTF and type(ToolFunction) == "table" and type(ToolFunction.IsMaxInventory) == "function" then
-            turboCachedTF = ToolFunction
-        end
-        if not turboCachedTF and type(getnilinstances) == "function" then
-            for _, x in ipairs(getnilinstances()) do
-                if x:IsA("ModuleScript") and x.Name:lower():find("toolfunction", 1, true) then
-                    local ok, r = pcall(require, x)
-                    if ok and type(r) == "table" and type(r.IsMaxInventory) == "function" then
-                        turboCachedTF = r
-                        break
-                    end
-                end
+local tf = nil
+local function maxInv()
+    if not tf and type(ToolFunction) == "table" and type(ToolFunction.IsMaxInventory) == "function" then tf = ToolFunction end
+    if not tf and type(getnilinstances) == "function" then
+        for _, x in ipairs(getnilinstances()) do
+            if x:IsA("ModuleScript") and x.Name:lower():find("toolfunction", 1, true) then
+                local ok, r = pcall(require, x)
+                if ok and type(r) == "table" and type(r.IsMaxInventory) == "function" then tf = r break end
             end
         end
-        if turboCachedTF and select(2, pcall(turboCachedTF.IsMaxInventory)) == true then
-            return true
-        end
+    end
+    return tf and select(2, pcall(tf.IsMaxInventory)) == true
+end
 
+local toolFunction = {
+    IsMaxInventory = function()
+        if maxInv() then return true end
         local maxed = false
         pcall(function()
             local backpack = LocalPlayer:FindFirstChild("Backpack")
@@ -754,15 +756,11 @@ local m = {
     stalky = {"beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"}
 }
 
-local turboPhysCache = {}
-local turboTraitCache = {}
-local turboLastTraitTime = 0
+local phys, trs, lt = {}, {}, 0
 
 local function traits()
-    if tick() - turboLastTraitTime < 0.6 then
-        return turboTraitCache
-    end
-    turboLastTraitTime = tick()
+    if tick() - lt < 0.6 then return trs end
+    lt = tick()
     local o, s = {}, {}
     for _, v in ipairs(workspace:GetDescendants()) do
         if v.Name == "AncientArc" then
@@ -780,20 +778,16 @@ local function traits()
             end
         end
     end
-    turboTraitCache = o
-    return turboTraitCache
+    trs = o
+    return trs
 end
 
 local function hit(p, l)
     local n = p.Name:lower()
     for _, t in ipairs(l) do
-        if n:find(t, 1, true) then
-            return true
-        end
+        if n:find(t, 1, true) then return true end
         for _, w in ipairs(m[t] or {}) do
-            if n:find(w, 1, true) then
-                return true
-            end
+            if n:find(w, 1, true) then return true end
         end
     end
 end
@@ -864,11 +858,6 @@ local function GetAncientArcRequiredData()
     end
 
     return names, reqCount, reqVariant, reqExtra
-end
-
-local function IsAncientArcCollectActive()
-    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoCollect == true)
-        or (enabled["Auto Collect Required Fruit"] == true)
 end
 
 local function IsAncientArcSubmitActive()
@@ -1692,10 +1681,11 @@ end
 -- === TAB EVENT & SHOP ===
 local SecAncientArc = CreateAccordionSection(TabEvent, "ANCIENT ARC")
 CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
+    requiredPlantCollectActive = (state == true)
     getgenv().ZedHubConfig.AutoCollect = state
     enabled["Auto Collect Required Fruit"] = state
     if state then
-        turboLastTraitTime = 0
+        lt = 0
         pcall(GetAncientArcRequiredData)
     end
 end)
@@ -1730,11 +1720,12 @@ end)
 
 local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
 CreateToggle(SecAncientTrials, "Auto Colection Require Fruits", function(state)
+    requiredPlantCollectActive = (state == true)
     getgenv().ZedHubConfig.AncientTrials.AutoCollectRequiredFruits = state
     getgenv().ZedHubConfig.AutoCollect = state
     enabled["Auto Collect Required Fruit"] = state
     if state then
-        turboLastTraitTime = 0
+        lt = 0
         pcall(GetAncientArcRequiredData)
     end
 end)
@@ -2239,49 +2230,46 @@ end
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
         local w = 0.35
-        pcall(function()
-            if not IsAncientArcCollectActive() then
-                return
-            end
-            if toolFunction.IsMaxInventory() then
-                w = 1
-                return
-            end
+        if not IsRequiredPlantCollectActive() then
+            w = 0.35
+        elseif maxInv() then
+            w = 1
+        else
             local rem = FindCollectRemote()
             if rem then
-                if #turboPhysCache == 0 or not turboPhysCache[1] or not turboPhysCache[1].Parent then
-                    turboPhysCache = {}
+                if #phys == 0 or not phys[1].Parent then
+                    phys = {}
                     for _, d in ipairs(workspace:GetDescendants()) do
                         if d.Name == "Plants_Physical" then
-                            table.insert(turboPhysCache, d)
+                            table.insert(phys, d)
                         end
                     end
                 end
                 local l = traits()
                 if #l > 0 then
-                    for _, d in ipairs(turboPhysCache) do
+                    for _, d in ipairs(phys) do
                         for _, p in ipairs(d:GetChildren()) do
-                            if not IsAncientArcCollectActive() then break end
+                            if not IsRequiredPlantCollectActive() then break end
                             if p:GetAttribute("Favorited") ~= true and hit(p, l) then
                                 for _, fn in ipairs({"Fruits", "Fruit_Spawn"}) do
                                     local f = p:FindFirstChild(fn)
                                     if f then
                                         for _, it in ipairs(f:GetDescendants()) do
-                                            if not IsAncientArcCollectActive() then break end
+                                            if not IsRequiredPlantCollectActive() then break end
                                             if (it:IsA("BasePart") or it:IsA("Model")) and it:GetAttribute("Favorited") ~= true then
                                                 pcall(rem.FireServer, rem, {it})
                                                 task.wait(0.025)
                                             end
                                         end
                                     end
-                                    if not IsAncientArcCollectActive() then break end
+                                    if not IsRequiredPlantCollectActive() then break end
                                 end
                             end
                         end
                     end
                 end
             end
-        end)
+        end
         task.wait(w)
     end
 end)
