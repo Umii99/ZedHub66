@@ -2621,6 +2621,21 @@ Fn14("Auto Collect Required Fruit", function()
         end
     end
 
+    if firedCount == 0 then
+        local sampleDesc = {}
+        for _, p in ipairs(v_6) do
+            if p and #p:GetDescendants() > 0 then
+                for idx, d in ipairs(p:GetDescendants()) do
+                    if idx <= 4 then
+                        table.insert(sampleDesc, p.Name .. "." .. d.Name .. "(" .. d.ClassName .. ")")
+                    end
+                end
+                break
+            end
+        end
+        logThrottled("dbg_zero_" .. table.concat(tbl10, ","), 4, "DBG ZERO: tbl10=[" .. table.concat(tbl10, ", ") .. "] | desc=" .. (#sampleDesc > 0 and table.concat(sampleDesc, ", ") or "NONE"))
+    end
+
     if firedCount > 0 then
         logThrottled("fired_" .. table.concat(tbl10, ","), 1.5, "Collect Required: cocok " .. tostring(matchedPlantCount) .. ", kirim panen " .. tostring(firedCount) .. "x [" .. table.concat(tbl10, ", ") .. "]")
     else
