@@ -62,7 +62,8 @@ getgenv().ZedHubConfig = {
     AnubisCoinBuy = {
         Active = false,
         SelectedItems = {},
-        SubmitAllHieroglyphic = false
+        SubmitAllHieroglyphic = false,
+        AutoCollectHieroglyphic = false
     },
 
     FallMarketBuy = {
@@ -85,6 +86,7 @@ local enabled = {
     ["Auto Submit Required Fruit"] = false,
     ["AnubisCoin"] = {},
     ["Submit All Hieroglyphic Fruit"] = false,
+    ["Auto Colection Hieroglyphics Fruit"] = false,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
     ["Select Fall Market Cosmetic Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallCrate.Items,
@@ -115,7 +117,8 @@ end
 local AnubisCoinShopState = {
     Active = false,
     SelectedItems = {},
-    SubmitAllHieroglyphic = false
+    SubmitAllHieroglyphic = false,
+    AutoCollectHieroglyphic = false
 }
 
 local AnubisCoinShopItems = {
@@ -1654,6 +1657,11 @@ CreateToggle(SecAnubisCoinShop, "Submit All Hieroglyphic Fruit", function(state)
     getgenv().ZedHubConfig.AnubisCoinBuy.SubmitAllHieroglyphic = state
     enabled["Submit All Hieroglyphic Fruit"] = state
 end)
+CreateToggle(SecAnubisCoinShop, "Auto Colection Hieroglyphics Fruit", function(state)
+    AnubisCoinShopState.AutoCollectHieroglyphic = (state == true)
+    getgenv().ZedHubConfig.AnubisCoinBuy.AutoCollectHieroglyphic = (state == true)
+    enabled["Auto Colection Hieroglyphics Fruit"] = (state == true)
+end)
 
 local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
 CreateToggle(SecAncientTrials, "Auto Colection Require Fruits", function(state)
@@ -1763,49 +1771,148 @@ CreateSelectedDropdown(SecPrevent, "Prevent Sell Variant", scannedVariants, func
     getgenv().ZedHubConfig.PreventSellVariant = items
 end)
 
-local WebhookBody = CreateAccordionSection(TabInfo, "WEBHOOK")
-local WebhookBox = Instance.new("TextBox", WebhookBody)
-WebhookBox.BackgroundColor3 = DahliaBgRow
-WebhookBox.BackgroundTransparency = 0.35
-WebhookBox.BorderSizePixel = 0
-WebhookBox.Size = UDim2.new(1, 0, 0, 32)
-WebhookBox.Font = Enum.Font.Gotham
-WebhookBox.PlaceholderText = "URL Webhook Discord..."
-WebhookBox.Text = ""
-WebhookBox.TextColor3 = Color3.fromRGB(252, 245, 255)
-WebhookBox.PlaceholderColor3 = Color3.fromRGB(192, 160, 224)
-WebhookBox.TextSize = 13
-Instance.new("UICorner", WebhookBox).CornerRadius = UDim.new(0, 4)
+-- === TAB INFO: AVATAR ROBLOX + ZEDHUB DISCORD & YOUTUBE ===
+local ProfileBody = CreateAccordionSection(TabInfo, "ROBLOX PROFILE")
+local ProfileCard = Instance.new("Frame", ProfileBody)
+ProfileCard.BackgroundColor3 = DahliaBgRow
+ProfileCard.BackgroundTransparency = 0.42
+ProfileCard.BorderSizePixel = 0
+ProfileCard.Size = UDim2.new(1, 0, 0, 62)
+ProfileCard.ZIndex = 7
+Instance.new("UICorner", ProfileCard).CornerRadius = UDim.new(0, 5)
 
-local ServerBody = CreateAccordionSection(TabInfo, "SERVER")
-local ServerRow = Instance.new("Frame", ServerBody)
-ServerRow.BackgroundTransparency = 1
-ServerRow.Size = UDim2.new(1, 0, 0, 32)
+local AvatarImg = Instance.new("ImageLabel", ProfileCard)
+AvatarImg.BackgroundColor3 = DahliaBgTop
+AvatarImg.BackgroundTransparency = 0.25
+AvatarImg.BorderSizePixel = 0
+AvatarImg.Position = UDim2.new(0, 8, 0.5, -23)
+AvatarImg.Size = UDim2.new(0, 46, 0, 46)
+AvatarImg.Image = ""
+AvatarImg.ZIndex = 8
+Instance.new("UICorner", AvatarImg).CornerRadius = UDim.new(1, 0)
 
-local ServerInput = Instance.new("TextBox", ServerRow)
-ServerInput.BackgroundColor3 = DahliaBgRow
-ServerInput.BackgroundTransparency = 0.35
-ServerInput.BorderSizePixel = 0
-ServerInput.Size = UDim2.new(0.68, 0, 1, 0)
-ServerInput.Font = Enum.Font.Gotham
-ServerInput.PlaceholderText = "2007"
-ServerInput.Text = ""
-ServerInput.TextColor3 = Color3.fromRGB(252, 245, 255)
-ServerInput.PlaceholderColor3 = Color3.fromRGB(192, 160, 224)
-ServerInput.TextSize = 13
-Instance.new("UICorner", ServerInput).CornerRadius = UDim.new(0, 4)
+local AvatarStroke = Instance.new("UIStroke", AvatarImg)
+AvatarStroke.Color = DahliaBorderSoft
+AvatarStroke.Thickness = 1.5
 
-local ClickBtn = Instance.new("TextButton", ServerRow)
-ClickBtn.BackgroundColor3 = Color3.fromRGB(168, 85, 247)
-ClickBtn.BackgroundTransparency = 0.2
-ClickBtn.BorderSizePixel = 0
-ClickBtn.Position = UDim2.new(0.71, 0, 0, 0)
-ClickBtn.Size = UDim2.new(0.29, 0, 1, 0)
-ClickBtn.Font = Enum.Font.GothamBold
-ClickBtn.Text = "Click"
-ClickBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ClickBtn.TextSize = 13
-Instance.new("UICorner", ClickBtn).CornerRadius = UDim.new(0, 4)
+local ProfileInfoLabel = Instance.new("TextLabel", ProfileCard)
+ProfileInfoLabel.BackgroundTransparency = 1
+ProfileInfoLabel.Position = UDim2.new(0, 62, 0, 0)
+ProfileInfoLabel.Size = UDim2.new(1, -70, 1, 0)
+ProfileInfoLabel.Font = Enum.Font.GothamBold
+ProfileInfoLabel.Text = playerDisplay .. "\n@" .. playerName .. "\nID: " .. tostring(LocalPlayer and LocalPlayer.UserId or 0)
+ProfileInfoLabel.TextColor3 = Color3.fromRGB(252, 245, 255)
+ProfileInfoLabel.TextSize = 12.5
+ProfileInfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+ProfileInfoLabel.TextYAlignment = Enum.TextYAlignment.Center
+ProfileInfoLabel.ZIndex = 8
+
+task.spawn(function()
+    if LocalPlayer and LocalPlayer.UserId then
+        pcall(function()
+            local content, isReady = Players:GetUserThumbnailAsync(
+                LocalPlayer.UserId,
+                Enum.ThumbnailType.HeadShot,
+                Enum.ThumbnailSize.Size150x150
+            )
+            if isReady and content and AvatarImg and AvatarImg.Parent then
+                AvatarImg.Image = content
+            end
+        end)
+    end
+end)
+
+local SocialBody = CreateAccordionSection(TabInfo, "SOCIAL LINKS")
+
+local SocialHeaderRow = Instance.new("Frame", SocialBody)
+SocialHeaderRow.BackgroundTransparency = 1
+SocialHeaderRow.Size = UDim2.new(1, 0, 0, 20)
+SocialHeaderRow.ZIndex = 7
+
+local DiscordTitleLbl = Instance.new("TextLabel", SocialHeaderRow)
+DiscordTitleLbl.BackgroundTransparency = 1
+DiscordTitleLbl.Position = UDim2.new(0, 0, 0, 0)
+DiscordTitleLbl.Size = UDim2.new(0.485, 0, 1, 0)
+DiscordTitleLbl.Font = Enum.Font.GothamBold
+DiscordTitleLbl.Text = "Zedhub Discord"
+DiscordTitleLbl.TextColor3 = DahliaAccentText
+DiscordTitleLbl.TextSize = 12.5
+DiscordTitleLbl.TextXAlignment = Enum.TextXAlignment.Center
+DiscordTitleLbl.ZIndex = 8
+
+local YoutubeTitleLbl = Instance.new("TextLabel", SocialHeaderRow)
+YoutubeTitleLbl.BackgroundTransparency = 1
+YoutubeTitleLbl.Position = UDim2.new(0.515, 0, 0, 0)
+YoutubeTitleLbl.Size = UDim2.new(0.485, 0, 1, 0)
+YoutubeTitleLbl.Font = Enum.Font.GothamBold
+YoutubeTitleLbl.Text = "Zedhub Youtube"
+YoutubeTitleLbl.TextColor3 = DahliaAccentText
+YoutubeTitleLbl.TextSize = 12.5
+YoutubeTitleLbl.TextXAlignment = Enum.TextXAlignment.Center
+YoutubeTitleLbl.ZIndex = 8
+
+local SocialButtonsRow = Instance.new("Frame", SocialBody)
+SocialButtonsRow.BackgroundTransparency = 1
+SocialButtonsRow.Size = UDim2.new(1, 0, 0, 36)
+SocialButtonsRow.ZIndex = 7
+
+local DiscordBtn = Instance.new("TextButton", SocialButtonsRow)
+DiscordBtn.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+DiscordBtn.BackgroundTransparency = 0.22
+DiscordBtn.BorderSizePixel = 0
+DiscordBtn.Position = UDim2.new(0, 0, 0, 0)
+DiscordBtn.Size = UDim2.new(0.485, 0, 1, 0)
+DiscordBtn.Font = Enum.Font.GothamBold
+DiscordBtn.Text = "💬 Discord"
+DiscordBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+DiscordBtn.TextSize = 13
+DiscordBtn.ZIndex = 8
+Instance.new("UICorner", DiscordBtn).CornerRadius = UDim.new(0, 5)
+
+local DiscordStroke = Instance.new("UIStroke", DiscordBtn)
+DiscordStroke.Color = DahliaBorderSoft
+DiscordStroke.Transparency = 0.35
+
+local YoutubeBtn = Instance.new("TextButton", SocialButtonsRow)
+YoutubeBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+YoutubeBtn.BackgroundTransparency = 0.22
+YoutubeBtn.BorderSizePixel = 0
+YoutubeBtn.Position = UDim2.new(0.515, 0, 0, 0)
+YoutubeBtn.Size = UDim2.new(0.485, 0, 1, 0)
+YoutubeBtn.Font = Enum.Font.GothamBold
+YoutubeBtn.Text = "▶ YouTube"
+YoutubeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+YoutubeBtn.TextSize = 13
+YoutubeBtn.ZIndex = 8
+Instance.new("UICorner", YoutubeBtn).CornerRadius = UDim.new(0, 5)
+
+local YoutubeStroke = Instance.new("UIStroke", YoutubeBtn)
+YoutubeStroke.Color = DahliaBorderSoft
+YoutubeStroke.Transparency = 0.35
+
+local function CopyLinkFeedback(btn, originalText, linkUrl)
+    pcall(function()
+        if type(setclipboard) == "function" then
+            setclipboard(linkUrl)
+        elseif type(toclipboard) == "function" then
+            toclipboard(linkUrl)
+        end
+    end)
+    btn.Text = "✅ Copied!"
+    task.delay(1.2, function()
+        if btn and btn.Parent then
+            btn.Text = originalText
+        end
+    end)
+end
+
+DiscordBtn.MouseButton1Click:Connect(function()
+    CopyLinkFeedback(DiscordBtn, "💬 Discord", "https://discord.gg/TtNgpzSxX")
+end)
+
+YoutubeBtn.MouseButton1Click:Connect(function()
+    CopyLinkFeedback(YoutubeBtn, "▶ YouTube", "https://youtube.com/@zedhub")
+end)
 
 -- =========================================================================
 -- BACKEND LOOP
