@@ -2365,6 +2365,12 @@ Fn14("Auto Collect Required Fruit", function()
         return
     end
 
+    local samplePlants = {}
+    for idx = 1, math.min(#v_6, 6) do
+        table.insert(samplePlants, tostring(v_6[idx] and v_6[idx].Name))
+    end
+    logThrottled("dbg_scan_" .. table.concat(tbl10, ","), 4, "DBG SCAN: tbl10=[" .. table.concat(tbl10, ", ") .. "] | sample=" .. table.concat(samplePlants, ", "))
+
     local collectRemote = FindCollectRemote()
     if not collectRemote then
         logThrottled("no_remote", 4, "Collect Required: remote Crops.Collect tidak ditemukan.")
