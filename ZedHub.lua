@@ -934,6 +934,44 @@ local function LogCurrentArcAndFarmState()
     end)
 end
 
+local function DebugSamplePhysicalPlants()
+    pcall(function()
+        local logFn = (type(getgenv().ZedHubLog) == "function") and getgenv().ZedHubLog or print
+        local list = GetPhysicalPlantList()
+        if type(list) ~= "table" or #list == 0 then
+            logFn("DEBUG PLANT: list kosong")
+            return
+        end
+
+        local samples = {}
+        for i = 1, math.min(#list, 12) do
+            local item = list[i]
+            if item then
+                local attrs = {}
+                for k, v in pairs(item:GetAttributes()) do
+                    table.insert(attrs, tostring(k) .. "=" .. tostring(v))
+                end
+                local childNames = {}
+                for _, ch in ipairs(item:GetChildren()) do
+                    if #childNames < 3 then
+                        table.insert(childNames, ch.Name .. "(" .. ch.ClassName .. ")")
+                    end
+                end
+                local info = tostring(item.Name) .. " [" .. item.ClassName .. "]"
+                if #attrs > 0 then
+                    info = info .. " {" .. table.concat(attrs, ", ") .. "}"
+                end
+                if #childNames > 0 then
+                    info = info .. " -> " .. table.concat(childNames, ", ")
+                end
+                table.insert(samples, info)
+            end
+        end
+
+        logFn("DEBUG PLANT (" .. tostring(#list) .. "): " .. table.concat(samples, " | "))
+    end)
+end
+
 local function GetAncientArcRequiredData()
     local names = {}
     local seen = {}
@@ -1908,6 +1946,7 @@ CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
     if state then
         pcall(GetAncientArcRequiredData)
         pcall(LogCurrentArcAndFarmState)
+        pcall(DebugSamplePhysicalPlants)
     end
 end)
 CreateToggle(SecAncientArc, "Required Submit Plant", function(state)
