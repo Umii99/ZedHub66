@@ -172,6 +172,15 @@ local function StripRichText(str)
     return s:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
 end
 
+local function CleanMatchString(str)
+    if type(str) ~= "string" or str == "" then
+        return ""
+    end
+    local cleaned = (StipFlavourText and StipFlavourText(str) or str)
+    cleaned = StripRichText and StripRichText(cleaned) or cleaned
+    return (cleaned:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")):lower()
+end
+
 local function ExtractTraitFromText(rawText)
     local plain = StripRichText(rawText)
     if plain == "" then return nil end
@@ -806,15 +815,20 @@ local function GetModulePlantsForTrait(targetLow)
 end
 
 local function InstanceMatchesTraitCategory(inst, targetLow)
-    if not inst or targetLow == "" then return false end
+    if not inst or type(targetLow) ~= "string" or targetLow == "" then
+        return false
+    end
 
-    local cleanName = ((StipFlavourText and StipFlavourText(inst.Name) or inst.Name):gsub("^%s*(.-)%s*$", "%1")):lower()
-    if cleanName == "" then return false end
+    local cleanName = CleanMatchString(inst.Name)
+    if cleanName ~= "" and cleanName:find(targetLow, 1, true) then
+        return true
+    end
 
     local kwList = TRAIT_PLANT_KEYWORDS[targetLow]
-    if type(kwList) == "table" then
+    if type(kwList) == "table" and cleanName ~= "" then
         for _, kw in ipairs(kwList) do
-            if cleanName == kw or cleanName:find(kw, 1, true) then
+            local lowKw = tostring(kw or ""):lower()
+            if lowKw ~= "" and (cleanName == lowKw or cleanName:find(lowKw, 1, true)) then
                 return true
             end
         end
@@ -824,8 +838,17 @@ local function InstanceMatchesTraitCategory(inst, targetLow)
         dynamicTraitCache[targetLow] = GetModulePlantsForTrait(targetLow)
     end
     local modSet = dynamicTraitCache[targetLow]
-    if type(modSet) == "table" and modSet[cleanName] then
-        return true
+    if type(modSet) == "table" and cleanName ~= "" then
+        if modSet[cleanName] then
+            return true
+        end
+        for modPlantName, isHit in pairs(modSet) do
+            if isHit and type(modPlantName) == "string" and modPlantName ~= "" then
+                if cleanName:find(modPlantName, 1, true) or modPlantName:find(cleanName, 1, true) then
+                    return true
+                end
+            end
+        end
     end
 
     return false
@@ -1003,15 +1026,12 @@ local function InstanceHasTrait(inst, targetLow)
 end
 
 local function IsTargetMatch(candidateName, inst, targetNames)
-    local cleanCand = ""
-    if type(candidateName) == "string" and candidateName ~= "" then
-        cleanCand = ((StipFlavourText and StipFlavourText(candidateName) or candidateName):gsub("^%s*(.-)%s*$", "%1")):lower()
-    end
+    local cleanCand = CleanMatchString(candidateName)
 
-    for _, reqName in ipairs(targetNames) do
+    for _, reqName in ipairs(targetNames or {}) do
         local candidateTraits = SplitTraitParts(reqName)
         for _, partName in ipairs(candidateTraits) do
-            local reqLow = tostring(partName or ""):lower()
+            local reqLow = CleanMatchString(partName)
             if reqLow ~= "" then
                 if cleanCand ~= "" and (cleanCand == reqLow or cleanCand:find(reqLow, 1, true)) then
                     return true
@@ -2440,7 +2460,7 @@ Fn14("Auto Collect Required Fruit", function()
         end
     end
 
-    local targetNames = {}
+    local tbl10 = {}
     local seenTargets = {}
 
     local function addTargetName(val)
@@ -2450,12 +2470,36 @@ Fn14("Auto Collect Required Fruit", function()
             local key = cleaned:lower()
             if not seenTargets[key] then
                 seenTargets[key] = true
-                table.insert(targetNames, cleaned)
+                table.insert(tbl10, cleaned)
             end
         end
     end
 
-    if type(GetAncientArcRequiredData) == "function" then
+    if type(managers2) == "table" and type(managers2.GetPlantTrait) == "function" then
+        pcall(function()
+            local arg = (type(fn16) == "function") and fn16() or nil
+            local ok, plantTrait = pcall(managers2.GetPlantTrait, managers2, arg)
+            if ok and plantTrait then
+                if type(plantTrait) == "function" then
+                    for k, v in plantTrait, nil, nil do
+                        if v ~= false then
+                            addTargetName(type(k) == "string" and k or v)
+                        end
+                    end
+                elseif type(plantTrait) == "table" then
+                    for k, v in pairs(plantTrait) do
+                        if type(k) == "string" and v ~= false then
+                            addTargetName(k)
+                        elseif type(v) == "string" then
+                            addTargetName(v)
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+    if #tbl10 == 0 and type(GetAncientArcRequiredData) == "function" then
         pcall(function()
             local reqList = GetAncientArcRequiredData()
             if type(reqList) == "table" then
@@ -2466,40 +2510,14 @@ Fn14("Auto Collect Required Fruit", function()
         end)
     end
 
-    if #targetNames == 0 then
-        pcall(function()
-            local arg = (type(fn16) == "function") and fn16() or nil
-            if type(managers2) == "table" and type(managers2.GetPlantTrait) == "function" then
-                local ok, plantTrait = pcall(managers2.GetPlantTrait, managers2, arg)
-                if ok and plantTrait then
-                    if type(plantTrait) == "function" then
-                        for k, v in plantTrait, nil, nil do
-                            if v ~= false then
-                                addTargetName(type(k) == "string" and k or v)
-                            end
-                        end
-                    elseif type(plantTrait) == "table" then
-                        for k, v in pairs(plantTrait) do
-                            if type(k) == "string" and v ~= false then
-                                addTargetName(k)
-                            elseif type(v) == "string" then
-                                addTargetName(v)
-                            end
-                        end
-                    end
-                end
-            end
-        end)
-    end
-
-    if #targetNames == 0 then
+    if #tbl10 == 0 then
         logThrottled("no_target", 4, "Collect Required: tidak ada trait/tanaman target di AncientArc.")
         return
     end
 
-    local plantList = GetPhysicalPlantList()
-    if type(plantList) ~= "table" or #plantList == 0 then
-        logThrottled("no_plants", 4, "Collect Required: daftar tanaman kosong (" .. table.concat(targetNames, ", ") .. ").")
+    local v_6 = GetPhysicalPlantList()
+    if type(v_6) ~= "table" or #v_6 == 0 then
+        logThrottled("no_plants", 4, "Collect Required: daftar tanaman kosong (" .. table.concat(tbl10, ", ") .. ").")
         return
     end
 
@@ -2511,17 +2529,23 @@ Fn14("Auto Collect Required Fruit", function()
 
     local firedCount = 0
     local function collectTargetInstance(targetInst)
-        if not targetInst or not targetInst.Parent or targetInst:GetAttribute("Favorited") then
+        if not targetInst or not targetInst.Parent then
+            return
+        end
+        local isFav = false
+        pcall(function()
+            isFav = targetInst:GetAttribute("Favorited") == true
+        end)
+        if isFav then
             return
         end
         pcall(function()
             collectRemote:FireServer({ targetInst })
-            collectRemote:FireServer(targetInst)
             firedCount += 1
         end)
     end
 
-    for i = 1, #plantList do
+    for i = 1, #v_6 do
         if not IsAncientArcCollectActive() then
             break
         end
@@ -2530,35 +2554,46 @@ Fn14("Auto Collect Required Fruit", function()
             break
         end
 
-        local plantObj = plantList[i]
-        if plantObj and not plantObj:GetAttribute("Favorited") then
-            local plantMatches = IsTargetMatch(plantObj.Name, plantObj, targetNames)
-            local collectedChild = false
+        local v_7 = v_6[i]
+        if v_7 and v_7.Parent then
+            local isFav = false
+            pcall(function()
+                isFav = v_7:GetAttribute("Favorited") == true
+            end)
 
-            for _, desc in ipairs(plantObj:GetDescendants()) do
-                if desc:IsA("BasePart") or desc:IsA("Model") or desc:IsA("Folder") then
-                    if not desc:GetAttribute("Favorited") and (plantMatches or IsTargetMatch(desc.Name, desc, targetNames)) then
-                        local dLow = desc.Name:lower()
-                        if dLow:find("fruit", 1, true) or dLow:find("crop", 1, true) or plantMatches then
-                            collectTargetInstance(desc)
-                            collectedChild = true
-                            task.wait(0.02)
+            if not isFav then
+                local plantMatches = IsTargetMatch(v_7.Name, v_7, tbl10)
+                local collectedChild = false
+
+                for _, desc in ipairs(v_7:GetDescendants()) do
+                    if desc:IsA("BasePart") or desc:IsA("Model") or desc:IsA("Folder") then
+                        local descFav = false
+                        pcall(function()
+                            descFav = desc:GetAttribute("Favorited") == true
+                        end)
+                        if not descFav and (plantMatches or IsTargetMatch(desc.Name, desc, tbl10)) then
+                            local dLow = desc.Name:lower()
+                            if dLow:find("fruit", 1, true) or dLow:find("crop", 1, true) or plantMatches then
+                                collectTargetInstance(desc)
+                                collectedChild = true
+                                task.wait(0.02)
+                            end
                         end
                     end
                 end
-            end
 
-            if plantMatches and not collectedChild then
-                collectTargetInstance(plantObj)
-                task.wait(0.02)
+                if plantMatches and not collectedChild then
+                    collectTargetInstance(v_7)
+                    task.wait(0.02)
+                end
             end
         end
     end
 
     if firedCount > 0 then
-        logThrottled("fired_" .. table.concat(targetNames, ","), 1.5, "Collect Required: kirim panen " .. tostring(firedCount) .. "x [" .. table.concat(targetNames, ", ") .. "]")
+        logThrottled("fired_" .. table.concat(tbl10, ","), 1.5, "Collect Required: kirim panen " .. tostring(firedCount) .. "x [" .. table.concat(tbl10, ", ") .. "]")
     else
-        logThrottled("no_match_" .. table.concat(targetNames, ","), 4, "Collect Required: 0 cocok untuk [" .. table.concat(targetNames, ", ") .. "] dari " .. tostring(#plantList) .. " tanaman.")
+        logThrottled("no_match_" .. table.concat(tbl10, ","), 4, "Collect Required: 0 cocok untuk [" .. table.concat(tbl10, ", ") .. "] dari " .. tostring(#v_6) .. " tanaman.")
     end
 
     task.wait(1)
