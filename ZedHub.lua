@@ -37,6 +37,20 @@ getgenv().ZedHubConfig = {
     GiveASeed = false,
     AutoShovel = false,
     ShadyScarecrowMode = "GOLD_EGG_SEED",
+    AncientTrials = {
+        AutoCollectRequiredFruits = false,
+        AutoSubmit = false,
+        AutoClaimChest = false,
+        AutoClaimOrb = false
+    },
+    AnubisScale = {
+        SubmitHighFruit = false,
+        AutoFinish = false
+    },
+    TurkeyHunt = {
+        AutoStartHunt = false,
+        AutoClaimHuntItem = false
+    },
     AllowSellIfBackpackFull = false,
     AutoSellFruit = false,
     EnablePreventMode = false,
@@ -1641,14 +1655,45 @@ CreateToggle(SecAnubisCoinShop, "Submit All Hieroglyphic Fruit", function(state)
     enabled["Submit All Hieroglyphic Fruit"] = state
 end)
 
-local SecShadyScarecrown = CreateAccordionSection(TabEvent, "SHADY SCARECROW")
-CreateSelectedDropdown(SecShadyScarecrown, "Selected Seed", {"All Seed", "Gold Egg Seed"}, function(items)
-    if #items > 0 then getgenv().ZedHubConfig.ShadyScarecrowMode = (items[#items] == "All Seed") and "ALL_SEED" or "GOLD_EGG_SEED" end
+local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
+CreateToggle(SecAncientTrials, "Auto Colection Require Fruits", function(state)
+    getgenv().ZedHubConfig.AncientTrials.AutoCollectRequiredFruits = state
+    getgenv().ZedHubConfig.AutoCollect = state
+    enabled["Auto Collect Required Fruit"] = state
+    if state then
+        pcall(GetAncientArcRequiredData)
+    end
 end)
-CreateToggle(SecShadyScarecrown, "Give A Seed On/Off", function(state) getgenv().ZedHubConfig.GiveASeed = state end)
+CreateToggle(SecAncientTrials, "Auto Submit", function(state)
+    getgenv().ZedHubConfig.AncientTrials.AutoSubmit = state
+    getgenv().ZedHubConfig.AutoSubmit = state
+    enabled["Auto Submit Required Fruit"] = state
+    if state then
+        pcall(GetAncientArcRequiredData)
+    end
+end)
+CreateToggle(SecAncientTrials, "Auto Claim Chest", function(state)
+    getgenv().ZedHubConfig.AncientTrials.AutoClaimChest = state
+end)
+CreateToggle(SecAncientTrials, "Auto Claim Orb", function(state)
+    getgenv().ZedHubConfig.AncientTrials.AutoClaimOrb = state
+end)
 
-local SecAutoAcorn = CreateAccordionSection(TabEvent, "AUTO ACORN")
-CreateToggle(SecAutoAcorn, "Auto Shovel Acorn On/Off", function(state) getgenv().ZedHubConfig.AutoShovel = state end)
+local SecAnubisScale = CreateAccordionSection(TabEvent, "ANUBIS SCALE")
+CreateToggle(SecAnubisScale, "Submit High Fruit", function(state)
+    getgenv().ZedHubConfig.AnubisScale.SubmitHighFruit = state
+end)
+CreateToggle(SecAnubisScale, "Auto Finish", function(state)
+    getgenv().ZedHubConfig.AnubisScale.AutoFinish = state
+end)
+
+local SecTurkeyHunt = CreateAccordionSection(TabEvent, "TURKEY HUNT")
+CreateToggle(SecTurkeyHunt, "Auto Start Hunt", function(state)
+    getgenv().ZedHubConfig.TurkeyHunt.AutoStartHunt = state
+end)
+CreateToggle(SecTurkeyHunt, "Auto Claim Hunt Item", function(state)
+    getgenv().ZedHubConfig.TurkeyHunt.AutoClaimHuntItem = state
+end)
 
 -- === 3 SHOP: SEED, EGG, GEAR (FILTER KHUSUS KATEGORI) ===
 local SecShopSeed = CreateAccordionSection(TabShop, "SHOP SEED")
