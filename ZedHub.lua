@@ -2504,13 +2504,10 @@ Fn14("Auto Collect Required Fruit", function()
 
     local function addTargetName(val)
         if type(val) ~= "string" then return end
-        local cleaned = (StipFlavourText and StipFlavourText(val) or val):gsub("^%s*(.-)%s*$", "%1")
-        if cleaned ~= "" then
-            local key = cleaned:lower()
-            if not seenTargets[key] then
-                seenTargets[key] = true
-                table.insert(tbl10, cleaned)
-            end
+        local cleaned = CleanMatchString(val)
+        if cleaned ~= "" and not seenTargets[cleaned] then
+            seenTargets[cleaned] = true
+            table.insert(tbl10, cleaned)
         end
     end
 
@@ -2533,6 +2530,8 @@ Fn14("Auto Collect Required Fruit", function()
                             addTargetName(v)
                         end
                     end
+                elseif type(plantTrait) == "string" then
+                    addTargetName(plantTrait)
                 end
             end
         end)
@@ -2567,6 +2566,8 @@ Fn14("Auto Collect Required Fruit", function()
     end
 
     local firedCount = 0
+    local matchedPlantCount = 0
+
     local function collectTargetInstance(targetInst)
         if not targetInst or not targetInst.Parent then
             return
@@ -2601,36 +2602,27 @@ Fn14("Auto Collect Required Fruit", function()
             end)
 
             if not isFav then
-                local plantMatches = IsTargetMatch(v_7.Name, v_7, tbl10)
-                local collectedChild = false
-
-                for _, desc in ipairs(v_7:GetDescendants()) do
-                    if desc:IsA("BasePart") or desc:IsA("Model") or desc:IsA("Folder") then
-                        local descFav = false
-                        pcall(function()
-                            descFav = desc:GetAttribute("Favorited") == true
-                        end)
-                        if not descFav and (plantMatches or IsTargetMatch(desc.Name, desc, tbl10)) then
-                            local dLow = desc.Name:lower()
-                            if dLow:find("fruit", 1, true) or dLow:find("crop", 1, true) or plantMatches then
+                if IsTargetMatch(v_7.Name, v_7, tbl10) then
+                    matchedPlantCount += 1
+                    collectTargetInstance(v_7)
+                    task.wait(0.02)
+                else
+                    for _, desc in ipairs(v_7:GetDescendants()) do
+                        if desc:IsA("BasePart") or desc:IsA("Model") or desc:IsA("Folder") then
+                            if IsTargetMatch(desc.Name, desc, tbl10) then
+                                matchedPlantCount += 1
                                 collectTargetInstance(desc)
-                                collectedChild = true
                                 task.wait(0.02)
                             end
                         end
                     end
-                end
-
-                if plantMatches and not collectedChild then
-                    collectTargetInstance(v_7)
-                    task.wait(0.02)
                 end
             end
         end
     end
 
     if firedCount > 0 then
-        logThrottled("fired_" .. table.concat(tbl10, ","), 1.5, "Collect Required: kirim panen " .. tostring(firedCount) .. "x [" .. table.concat(tbl10, ", ") .. "]")
+        logThrottled("fired_" .. table.concat(tbl10, ","), 1.5, "Collect Required: cocok " .. tostring(matchedPlantCount) .. ", kirim panen " .. tostring(firedCount) .. "x [" .. table.concat(tbl10, ", ") .. "]")
     else
         logThrottled("no_match_" .. table.concat(tbl10, ","), 4, "Collect Required: 0 cocok untuk [" .. table.concat(tbl10, ", ") .. "] dari " .. tostring(#v_6) .. " tanaman.")
     end
