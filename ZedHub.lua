@@ -30,6 +30,7 @@ end
 getgenv().ZedHubConfig = {
     AutoCollect = false,
     AutoSubmit = false,
+    AutoRestart = false,
     AncientArcToken = 1,
     AncientArcRequirement = {
         Plants = {},
@@ -94,6 +95,7 @@ getgenv().ZedHubConfig = {
 local enabled = {
     ["Auto Collect Required Fruit"] = false,
     ["Auto Submit Required Fruit"] = false,
+    ["Auto Restart"] = false,
     ["AnubisCoin"] = {},
     ["Submit All Hieroglyphic Fruit"] = false,
     ["Auto Colection Hieroglyphics Fruit"] = false,
@@ -117,6 +119,7 @@ local requiredPlantCollectActive = false
 local ancientTrialsCollectActive = false
 local ancientArcSubmitBusy = false
 local ancientTrialsSubmitBusy = false
+local ancientArcRestartBusy = false
 
 local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
@@ -128,6 +131,11 @@ end
 
 local function IsAncientTrialsSubmitActive()
     return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AncientTrials and getgenv().ZedHubConfig.AncientTrials.AutoSubmit == true)
+end
+
+local function IsAncientArcRestartActive()
+    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoRestart == true)
+        or (enabled["Auto Restart"] == true)
 end
 
 local function SetShopFlag(shopKey, fieldKey, state)
@@ -573,6 +581,60 @@ local function TriggerAnubisSubmitAll()
     return sent
 end
 
+local function IsAutoCollectHieroglyphicEnabled()
+    return enabled["Auto Colection Hieroglyphics Fruit"] == true
+        or AnubisCoinShopState.AutoCollectHieroglyphic == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AnubisCoinBuy and getgenv().ZedHubConfig.AnubisCoinBuy.AutoCollectHieroglyphic == true)
+end
+
+local function isBadHieroObj(o)
+    if not o or o:IsA("GuiObject") or o:IsA("LayerCollector") or o:IsA("UIComponent") then
+        return true
+    end
+    return tostring(o.Name):lower():find("frame", 1, true) ~= nil
+end
+
+local function hasHieroKeyword(v)
+    if type(v) ~= "string" then return false end
+    local s = v:lower()
+    return s:find("hieroglyph", 1, true) ~= nil or s:find("hiero", 1, true) ~= nil
+end
+
+local function checkHieroglyphicTarget(obj)
+    if isBadHieroObj(obj) or not (obj:IsA("BasePart") or obj:IsA("Model")) or obj:GetAttribute("Favorited") == true then
+        return false
+    end
+    local cur = obj
+    for _ = 1, 4 do
+        if not cur or cur == workspace or isBadHieroObj(cur) then break end
+        if hasHieroKeyword(cur.Name) then return true end
+        for k, v in pairs(cur:GetAttributes()) do
+            if hasHieroKeyword(tostring(k)) or hasHieroKeyword(v) then return true end
+        end
+        cur = cur.Parent
+    end
+    for _, d in ipairs(obj:GetDescendants()) do
+        if not isBadHieroObj(d) then
+            if hasHieroKeyword(d.Name) then return true end
+            for k, v in pairs(d:GetAttributes()) do
+                if hasHieroKeyword(tostring(k)) or hasHieroKeyword(v) then return true end
+            end
+        end
+    end
+    return false
+end
+
+local function getHieroglyphicTargets()
+    local targets = {}
+    local root = workspace:FindFirstChild("Plants_Physical") or workspace
+    for _, o in ipairs(root:GetDescendants()) do
+        if checkHieroglyphicTarget(o) then
+            table.insert(targets, o)
+        end
+    end
+    return targets
+end
+
 local scannedFruits = {}
 local scannedMutations = {}
 local scannedVariants = {"Normal", "Silver", "Gold", "Rainbow"}
@@ -947,6 +1009,32 @@ local function FindAncientArcSubmitRemote()
     return found
 end
 
+local function FindAncientArcRestartRemote()
+    local found = nil
+    pcall(function()
+        local eventsRoot = gameEvents:FindFirstChild("Events")
+        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
+        local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
+
+        local roots = { ancientArc, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
+        for _, root in ipairs(roots) do
+            if root then
+                for _, obj in ipairs(root:GetDescendants()) do
+                    if obj:IsA("RemoteEvent") then
+                        local full = obj:GetFullName():lower()
+                        local n = obj.Name:lower()
+                        if full:find("ancientarc", 1, true) and (n:find("restart", 1, true) or n:find("reset", 1, true)) then
+                            found = obj
+                            return
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    return found
+end
+
 local function GetActiveArcToken()
     local cfgToken = getgenv().ZedHubConfig and tonumber(getgenv().ZedHubConfig.AncientArcToken)
     if cfgToken and cfgToken >= 1 then
@@ -971,6 +1059,24 @@ local function FireAncientArcSubmit(submitRemote)
         })
     end)
     ancientArcSubmitBusy = false
+    return ok
+end
+
+local function FireAncientArcRestart(restartRemote)
+    if not restartRemote or not restartRemote:IsA("RemoteEvent") or ancientArcRestartBusy then
+        return false
+    end
+
+    ancientArcRestartBusy = true
+    local ok = pcall(function()
+        if not IsAncientArcRestartActive() then
+            return
+        end
+        restartRemote:FireServer({
+            Token = GetActiveArcToken()
+        })
+    end)
+    ancientArcRestartBusy = false
     return ok
 end
 
@@ -1783,6 +1889,19 @@ CreateToggle(SecAncientArc, "Required Submit Plant", function(state)
         end
     end
 end)
+CreateToggle(SecAncientArc, "Auto Restart", function(state)
+    local active = (state == true)
+    getgenv().ZedHubConfig.AutoRestart = active
+    enabled["Auto Restart"] = active
+    if active then
+        local restartRemote = FindAncientArcRestartRemote()
+        if restartRemote then
+            task.spawn(function()
+                pcall(FireAncientArcRestart, restartRemote)
+            end)
+        end
+    end
+end)
 
 local SecAnubisCoinShop = CreateAccordionSection(TabEvent, "Anubis Coin Shop")
 CreateSelectedDropdown(SecAnubisCoinShop, "Anubis Coin Shop", AnubisCoinShopItems, function(selectedItems)
@@ -1800,9 +1919,10 @@ CreateToggle(SecAnubisCoinShop, "Submit All Hieroglyphic Fruit", function(state)
     enabled["Submit All Hieroglyphic Fruit"] = state
 end)
 CreateToggle(SecAnubisCoinShop, "Auto Colection Hieroglyphics Fruit", function(state)
-    AnubisCoinShopState.AutoCollectHieroglyphic = (state == true)
-    getgenv().ZedHubConfig.AnubisCoinBuy.AutoCollectHieroglyphic = (state == true)
-    enabled["Auto Colection Hieroglyphics Fruit"] = (state == true)
+    local active = (state == true)
+    AnubisCoinShopState.AutoCollectHieroglyphic = active
+    getgenv().ZedHubConfig.AnubisCoinBuy.AutoCollectHieroglyphic = active
+    enabled["Auto Colection Hieroglyphics Fruit"] = active
 end)
 
 local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
@@ -2426,6 +2546,21 @@ task.spawn(function()
     end
 end)
 
+-- LOOP AUTO RESTART ANCIENT ARC
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsAncientArcRestartActive() then
+            local restartRemote = FindAncientArcRestartRemote()
+            if restartRemote then
+                pcall(FireAncientArcRestart, restartRemote)
+            end
+            task.wait(1.5)
+        else
+            task.wait(0.35)
+        end
+    end
+end)
+
 -- LOOP AUTO SUBMIT ANCIENT TRIALS ("All")
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
@@ -2482,6 +2617,30 @@ task.spawn(function()
             task.wait(2)
         else
             task.wait(0.5)
+        end
+    end
+end)
+
+-- LOOP AUTO COLECTION HIEROGLYPHICS FRUIT (RINGAN, TANPA SCAN BERAT / HOOKMETAMETHOD)
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if not IsAutoCollectHieroglyphicEnabled() then
+            task.wait(0.4)
+        elseif maxInv() then
+            task.wait(1)
+        else
+            local rem = FindCollectRemote()
+            if rem then
+                local targets = getHieroglyphicTargets()
+                for _, it in ipairs(targets) do
+                    if not IsAutoCollectHieroglyphicEnabled() or not ScreenGui or not ScreenGui.Parent then
+                        break
+                    end
+                    pcall(rem.FireServer, rem, {it})
+                    task.wait(0.03)
+                end
+            end
+            task.wait(0.75)
         end
     end
 end)
