@@ -798,7 +798,7 @@ local function hit(p, l)
     end
 end
 
--- MEKANIK AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALS, REFRESH DISAMAKAN 0.6s)
+-- MEKANIK AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALSMODEL, REFRESH DISAMAKAN 0.6s)
 local trialPhys, trialTrs, trialLt = {}, {}, 0
 
 local function trialTraits()
@@ -806,10 +806,11 @@ local function trialTraits()
     trialLt = tick()
     local o, s = {}, {}
     for _, v in ipairs(workspace:GetDescendants()) do
-        if v.Name == "AncientTrials" then
+        if v.Name == "AncientTrialsModel" or v.Name == "AncientTrials" then
             for _, u in ipairs(v:GetDescendants()) do
                 if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
-                    local t = u.Text:gsub("<[^>]->", ""):match("[Ll]ooking%s+for%s+([%w%s%-]+)%s+[Pp]lants?")
+                    local cleanText = u.Text:gsub("<[^>]->", "")
+                    local t = cleanText:match("[Ll]ooking%s+for%s+([%w%s%-]+)%s+[Pp]lants?")
                     if t then
                         t = t:gsub("^%s*(.-)%s*$", "%1"):lower()
                         if not s[t] then
@@ -2305,7 +2306,7 @@ task.spawn(function()
     end
 end)
 
--- LOOP AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALS, REFRESH DISAMAKAN 0.6s)
+-- LOOP AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALSMODEL, REFRESH DISAMAKAN 0.6s)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
         local w = 0.35
