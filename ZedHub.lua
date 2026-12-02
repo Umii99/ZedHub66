@@ -1012,8 +1012,9 @@ local function FireAncientTrialsSubmit(submitRemote)
     if not submitRemote then return end
 
     local argVariants = {
-        { "SubmitAllPlants" },
+        { "Submit_All" },
         { "SubmitAll" },
+        { "SubmitAllPlants" },
         { "All" },
         { true },
         {}
