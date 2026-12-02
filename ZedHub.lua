@@ -752,7 +752,7 @@ local m = {
     fruit = {"blueberry", "coconut", "mango", "dragon fruit", "strawberry", "apple", "banana", "pear", "peach", "plum", "cherry", "pineapple", "watermelon", "grape", "sugar apple", "fig", "papaya", "avocado", "kiwi", "melon"},
     woody = {"coconut", "mango", "apple", "pear", "peach", "plum", "cherry", "avocado", "fig", "papaya", "olive", "banana", "oak", "birch", "pine", "spruce", "cedar", "maple", "willow"},
     tropical = {"coconut", "banana", "mango", "pineapple", "papaya", "guava", "dragon fruit", "passionfruit", "starfruit", "avocado", "kiwi", "lychee"},
-    sweet = {"strawberry", "raspberry", "apple", "peach", "mango", "banana", "pineapple", "watermelon", "grape", "sugar apple", "fig", "coconut", "melon", "cherry"},
+    sweet = {"strawberry", "raspberry", "apple", "peach", "mango", "banana", "pineapple", "watermelon", "grape", "sugar apple", "fig", "melon", "cherry"},
     berry = {"strawberry", "blueberry", "raspberry", "blackberry", "cranberry", "gooseberry", "elderberry", "mulberry"},
     root = {"carrot", "turnip", "radish", "beet", "parsnip", "yam", "potato", "ginger"},
     vegetable = {"carrot", "tomato", "potato", "onion", "garlic", "cabbage", "lettuce", "spinach", "kale", "corn", "pepper", "chili", "cucumber", "pumpkin", "squash", "beanstalk"},
@@ -809,11 +809,11 @@ local function trialTraits()
         if v.Name == "AncientTrialsModel" or v.Name == "AncientTrials" then
             for _, u in ipairs(v:GetDescendants()) do
                 if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
-                    local cleanText = u.Text:gsub("<[^>]->", "")
-                    local t = cleanText:match("[Ll]ooking%s+for%s+([%w%s%-]+)%s+[Pp]lants?")
+                    local cleanText = StripRichText(u.Text)
+                    local t = cleanText:match("[Ll]ooking%s+for%s+(.-)%s+[Pp]lants?")
                     if t then
                         t = t:gsub("^%s*(.-)%s*$", "%1"):lower()
-                        if not s[t] then
+                        if t ~= "" and not s[t] then
                             s[t] = true
                             table.insert(o, t)
                         end
