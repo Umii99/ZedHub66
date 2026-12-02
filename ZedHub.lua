@@ -1016,11 +1016,19 @@ local function FindAncientArcRestartRemote()
         local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
         local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
 
+        if ancientArc then
+            local directRestart = ancientArc:FindFirstChild("Restart")
+            if directRestart and (directRestart:IsA("RemoteFunction") or directRestart:IsA("RemoteEvent")) then
+                found = directRestart
+                return
+            end
+        end
+
         local roots = { ancientArc, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
         for _, root in ipairs(roots) do
             if root then
                 for _, obj in ipairs(root:GetDescendants()) do
-                    if obj:IsA("RemoteEvent") then
+                    if obj:IsA("RemoteFunction") or obj:IsA("RemoteEvent") then
                         local full = obj:GetFullName():lower()
                         local n = obj.Name:lower()
                         if full:find("ancientarc", 1, true) and (n:find("restart", 1, true) or n:find("reset", 1, true)) then
@@ -1063,7 +1071,7 @@ local function FireAncientArcSubmit(submitRemote)
 end
 
 local function FireAncientArcRestart(restartRemote)
-    if not restartRemote or not restartRemote:IsA("RemoteEvent") or ancientArcRestartBusy then
+    if not restartRemote or ancientArcRestartBusy then
         return false
     end
 
@@ -1072,9 +1080,12 @@ local function FireAncientArcRestart(restartRemote)
         if not IsAncientArcRestartActive() then
             return
         end
-        restartRemote:FireServer({
-            Token = GetActiveArcToken()
-        })
+        local payload = { Token = GetActiveArcToken() }
+        if restartRemote:IsA("RemoteFunction") then
+            restartRemote:InvokeServer(payload)
+        elseif restartRemote:IsA("RemoteEvent") then
+            restartRemote:FireServer(payload)
+        end
     end)
     ancientArcRestartBusy = false
     return ok
