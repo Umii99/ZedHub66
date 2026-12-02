@@ -44,7 +44,8 @@ getgenv().ZedHubConfig = {
         AutoCollectRequiredFruits = false,
         AutoSubmit = false,
         AutoClaimChest = false,
-        AutoClaimOrb = false
+        AutoClaimOrb = false,
+        Token = 1
     },
     AnubisScale = {
         SubmitHighFruit = false,
@@ -115,6 +116,7 @@ local enabled = {
 local requiredPlantCollectActive = false
 local ancientTrialsCollectActive = false
 local ancientArcSubmitBusy = false
+local ancientTrialsSubmitBusy = false
 
 local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
@@ -972,6 +974,15 @@ local function FireAncientArcSubmit(submitRemote)
     return ok
 end
 
+local function GetActiveTrialsToken()
+    local cfg = getgenv().ZedHubConfig and getgenv().ZedHubConfig.AncientTrials
+    local tok = cfg and tonumber(cfg.Token)
+    if tok and tok >= 1 then
+        return tok
+    end
+    return GetActiveArcToken()
+end
+
 local function FindAncientTrialsSubmitRemote()
     local found = nil
     pcall(function()
@@ -981,7 +992,7 @@ local function FindAncientTrialsSubmitRemote()
 
         if ancientTrials then
             local direct = ancientTrials:FindFirstChild("TrialsSubmit")
-            if direct and (direct:IsA("RemoteEvent") or direct:IsA("RemoteFunction")) then
+            if direct and direct:IsA("RemoteEvent") then
                 found = direct
                 return
             end
@@ -991,7 +1002,7 @@ local function FindAncientTrialsSubmitRemote()
         for _, root in ipairs(searchRoots) do
             if root then
                 for _, desc in ipairs(root:GetDescendants()) do
-                    if desc.Name == "TrialsSubmit" and (desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction")) then
+                    if desc.Name == "TrialsSubmit" and desc:IsA("RemoteEvent") then
                         found = desc
                         return
                     end
@@ -1003,30 +1014,22 @@ local function FindAncientTrialsSubmitRemote()
 end
 
 local function FireAncientTrialsSubmit(submitRemote)
-    if not submitRemote then return end
+    if not submitRemote or not submitRemote:IsA("RemoteEvent") or ancientTrialsSubmitBusy then
+        return false
+    end
 
-    local argVariants = {
-        { "Submit_All" },
-        { "SubmitAll" },
-        { "SubmitAllPlants" },
-        { "All" },
-        { true },
-        {}
-    }
-
-    pcall(function()
-        for _, args in ipairs(argVariants) do
-            if not IsAncientTrialsSubmitActive() then
-                break
-            end
-            if submitRemote:IsA("RemoteEvent") then
-                submitRemote:FireServer(table.unpack(args))
-            elseif submitRemote:IsA("RemoteFunction") then
-                submitRemote:InvokeServer(table.unpack(args))
-            end
-            task.wait(0.08)
+    ancientTrialsSubmitBusy = true
+    local ok = pcall(function()
+        if not IsAncientTrialsSubmitActive() then
+            return
         end
+        submitRemote:FireServer({
+            Token = GetActiveTrialsToken(),
+            Mode = "All"
+        })
     end)
+    ancientTrialsSubmitBusy = false
+    return ok
 end
 
 -- =========================================================================
@@ -1823,7 +1826,16 @@ CreateToggle(SecAncientTrials, "Auto Colection Require Fruits", function(state)
     end
 end)
 CreateToggle(SecAncientTrials, "Auto Submit", function(state)
-    getgenv().ZedHubConfig.AncientTrials.AutoSubmit = (state == true)
+    local active = (state == true)
+    getgenv().ZedHubConfig.AncientTrials.AutoSubmit = active
+    if active then
+        local trialsRemote = FindAncientTrialsSubmitRemote()
+        if trialsRemote then
+            task.spawn(function()
+                pcall(FireAncientTrialsSubmit, trialsRemote)
+            end)
+        end
+    end
 end)
 CreateToggle(SecAncientTrials, "Auto Claim Chest", function(state)
     getgenv().ZedHubConfig.AncientTrials.AutoClaimChest = state
@@ -2411,7 +2423,7 @@ task.spawn(function()
     end
 end)
 
--- LOOP REQUIRED SUBMIT PLANT (DISAMAKAN DENGAN UJI COBA BERHASIL)
+-- LOOP REQUIRED SUBMIT PLANT (TIDAK DIUBAH)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
         if IsAncientArcSubmitActive() then
@@ -2426,19 +2438,19 @@ task.spawn(function()
     end
 end)
 
-Fn14("Auto Submit Ancient Trials", function()
-    if not IsAncientTrialsSubmitActive() then
-        return
+-- LOOP AUTO SUBMIT ANCIENT TRIALS (DISAMAKAN DENGAN MEKANIK ANCIENT ARC)
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsAncientTrialsSubmitActive() then
+            local trialsRemote = FindAncientTrialsSubmitRemote()
+            if trialsRemote then
+                pcall(FireAncientTrialsSubmit, trialsRemote)
+            end
+            task.wait(1.5)
+        else
+            task.wait(0.35)
+        end
     end
-
-    local trialsRemote = FindAncientTrialsSubmitRemote()
-    if not trialsRemote then
-        task.wait(1.5)
-        return
-    end
-
-    FireAncientTrialsSubmit(trialsRemote)
-    task.wait(1)
 end)
 
 Fn14("Auto Sell", function()
