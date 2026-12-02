@@ -112,9 +112,14 @@ local enabled = {
 }
 
 local requiredPlantCollectActive = false
+local ancientTrialsCollectActive = false
 
 local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
+end
+
+local function IsAncientTrialsCollectActive()
+    return ancientTrialsCollectActive == true
 end
 
 local function SetShopFlag(shopKey, fieldKey, state)
@@ -756,6 +761,7 @@ local m = {
     stalky = {"beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"}
 }
 
+-- MEKANIK REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
 local phys, trs, lt = {}, {}, 0
 
 local function traits()
@@ -790,6 +796,33 @@ local function hit(p, l)
             if n:find(w, 1, true) then return true end
         end
     end
+end
+
+-- MEKANIK AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALS, REFRESH DISAMAKAN 0.6s)
+local trialPhys, trialTrs, trialLt = {}, {}, 0
+
+local function trialTraits()
+    if tick() - trialLt < 0.6 then return trialTrs end
+    trialLt = tick()
+    local o, s = {}, {}
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v.Name == "AncientTrials" then
+            for _, u in ipairs(v:GetDescendants()) do
+                if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
+                    local t = u.Text:gsub("<[^>]->", ""):match("[Ll]ooking%s+for%s+([%w%s%-]+)%s+[Pp]lants?")
+                    if t then
+                        t = t:gsub("^%s*(.-)%s*$", "%1"):lower()
+                        if not s[t] then
+                            s[t] = true
+                            table.insert(o, t)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    trialTrs = o
+    return trialTrs
 end
 
 local function GetAncientArcRequiredData()
@@ -1720,13 +1753,10 @@ end)
 
 local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
 CreateToggle(SecAncientTrials, "Auto Colection Require Fruits", function(state)
-    requiredPlantCollectActive = (state == true)
+    ancientTrialsCollectActive = (state == true)
     getgenv().ZedHubConfig.AncientTrials.AutoCollectRequiredFruits = state
-    getgenv().ZedHubConfig.AutoCollect = state
-    enabled["Auto Collect Required Fruit"] = state
     if state then
-        lt = 0
-        pcall(GetAncientArcRequiredData)
+        trialLt = 0
     end
 end)
 CreateToggle(SecAncientTrials, "Auto Submit", function(state)
@@ -2227,6 +2257,7 @@ local Fn14 = function(optionName, callback)
     end)
 end
 
+-- LOOP REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
         local w = 0.35
@@ -2263,6 +2294,54 @@ task.spawn(function()
                                         end
                                     end
                                     if not IsRequiredPlantCollectActive() then break end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        task.wait(w)
+    end
+end)
+
+-- LOOP AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALS, REFRESH DISAMAKAN 0.6s)
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        local w = 0.35
+        if not IsAncientTrialsCollectActive() then
+            w = 0.35
+        elseif maxInv() then
+            w = 1
+        else
+            local rem = FindCollectRemote()
+            if rem then
+                if #trialPhys == 0 or not trialPhys[1].Parent then
+                    trialPhys = {}
+                    for _, d in ipairs(workspace:GetDescendants()) do
+                        if d.Name == "Plants_Physical" then
+                            table.insert(trialPhys, d)
+                        end
+                    end
+                end
+                local l = trialTraits()
+                if #l > 0 then
+                    for _, d in ipairs(trialPhys) do
+                        for _, p in ipairs(d:GetChildren()) do
+                            if not IsAncientTrialsCollectActive() then break end
+                            if p:GetAttribute("Favorited") ~= true and hit(p, l) then
+                                for _, fn in ipairs({"Fruits", "Fruit_Spawn"}) do
+                                    local f = p:FindFirstChild(fn)
+                                    if f then
+                                        for _, it in ipairs(f:GetDescendants()) do
+                                            if not IsAncientTrialsCollectActive() then break end
+                                            if (it:IsA("BasePart") or it:IsA("Model")) and it:GetAttribute("Favorited") ~= true then
+                                                pcall(rem.FireServer, rem, {it})
+                                                task.wait(0.025)
+                                            end
+                                        end
+                                    end
+                                    if not IsAncientTrialsCollectActive() then break end
                                 end
                             end
                         end
@@ -2797,4 +2876,4 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed + Ancient Arc Full Traits Ready!")
+print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed + Ancient Arc & AncientTrials Ready!")
