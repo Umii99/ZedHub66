@@ -974,15 +974,6 @@ local function FireAncientArcSubmit(submitRemote)
     return ok
 end
 
-local function GetActiveTrialsToken()
-    local cfg = getgenv().ZedHubConfig and getgenv().ZedHubConfig.AncientTrials
-    local tok = cfg and tonumber(cfg.Token)
-    if tok and tok >= 1 then
-        return tok
-    end
-    return GetActiveArcToken()
-end
-
 local function FindAncientTrialsSubmitRemote()
     local found = nil
     pcall(function()
@@ -1023,10 +1014,7 @@ local function FireAncientTrialsSubmit(submitRemote)
         if not IsAncientTrialsSubmitActive() then
             return
         end
-        submitRemote:FireServer({
-            Token = GetActiveTrialsToken(),
-            Mode = "All"
-        })
+        submitRemote:FireServer("All")
     end)
     ancientTrialsSubmitBusy = false
     return ok
@@ -2438,7 +2426,7 @@ task.spawn(function()
     end
 end)
 
--- LOOP AUTO SUBMIT ANCIENT TRIALS (DISAMAKAN DENGAN MEKANIK ANCIENT ARC)
+-- LOOP AUTO SUBMIT ANCIENT TRIALS ("All")
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
         if IsAncientTrialsSubmitActive() then
