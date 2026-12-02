@@ -115,7 +115,6 @@ local enabled = {
 local requiredPlantCollectActive = false
 local ancientTrialsCollectActive = false
 local ancientArcSubmitBusy = false
-local lastCapturedArcToken = nil
 
 local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
@@ -139,29 +138,6 @@ local function SetShopFlag(shopKey, fieldKey, state)
     }
     getgenv().ZedHubConfig.MainShopBuy[shopKey][fieldKey] = (state == true)
 end
-
--- Pelacak pasif nilai Token dari pemanggilan Submit asli (tanpa mengubah atau memblokir panggilan)
-pcall(function()
-    if type(hookmetamethod) == "function" and type(getnamecallmethod) == "function" then
-        local oldNamecall
-        oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-            local method = getnamecallmethod()
-            if method == "FireServer" and typeof(self) == "Instance" and self:IsA("RemoteEvent") then
-                local full = self:GetFullName()
-                if self.Name == "Submit" and string.find(full, "AncientArc", 1, true) then
-                    local firstArg = select(1, ...)
-                    if type(firstArg) == "table" and type(firstArg.Token) == "number" then
-                        lastCapturedArcToken = firstArg.Token
-                        if getgenv().ZedHubConfig then
-                            getgenv().ZedHubConfig.AncientArcToken = firstArg.Token
-                        end
-                    end
-                end
-            end
-            return oldNamecall(self, ...)
-        end)
-    end
-end)
 
 local AnubisCoinShopState = {
     Active = false,
@@ -970,9 +946,6 @@ local function FindAncientArcSubmitRemote()
 end
 
 local function GetActiveArcToken()
-    if type(lastCapturedArcToken) == "number" and lastCapturedArcToken >= 1 then
-        return lastCapturedArcToken
-    end
     local cfgToken = getgenv().ZedHubConfig and tonumber(getgenv().ZedHubConfig.AncientArcToken)
     if cfgToken and cfgToken >= 1 then
         return cfgToken
