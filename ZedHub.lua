@@ -30,6 +30,7 @@ end
 getgenv().ZedHubConfig = {
     AutoCollect = false,
     AutoSubmit = false,
+    AncientArcToken = 1,
     AncientArcRequirement = {
         Plants = {},
         Count = nil,
@@ -113,6 +114,7 @@ local enabled = {
 
 local requiredPlantCollectActive = false
 local ancientTrialsCollectActive = false
+local ancientArcSubmitBusy = false
 
 local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
@@ -924,27 +926,18 @@ local function FindAncientArcSubmitRemote()
         local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
 
         if ancientArc then
-            for _, preferredName in ipairs({ "SubmitAll", "Submit", "SubmitAllPlants" }) do
-                local direct = ancientArc:FindFirstChild(preferredName)
-                if direct and (direct:IsA("RemoteEvent") or direct:IsA("RemoteFunction")) then
-                    found = direct
-                    return
-                end
+            local directSubmit = ancientArc:FindFirstChild("Submit")
+            if directSubmit and directSubmit:IsA("RemoteEvent") then
+                found = directSubmit
+                return
             end
         end
 
-        local searchRoots = { ancientArc, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
-        for _, root in ipairs(searchRoots) do
-            if root then
-                for _, desc in ipairs(root:GetDescendants()) do
-                    if desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction") then
-                        local low = desc.Name:lower()
-                        local parentLow = (desc.Parent and desc.Parent.Name:lower()) or ""
-                        if parentLow == "ancientarc" and (low == "submitall" or low == "submit" or low == "submitallplants") then
-                            found = desc
-                            return
-                        end
-                    end
+        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+            if obj:IsA("RemoteEvent") and obj.Name == "Submit" then
+                if string.find(obj:GetFullName(), "AncientArc", 1, true) then
+                    found = obj
+                    return
                 end
             end
         end
@@ -952,30 +945,31 @@ local function FindAncientArcSubmitRemote()
     return found
 end
 
+local function GetActiveArcToken()
+    local cfgToken = getgenv().ZedHubConfig and tonumber(getgenv().ZedHubConfig.AncientArcToken)
+    if cfgToken and cfgToken >= 1 then
+        return cfgToken
+    end
+    return 1
+end
+
 local function FireAncientArcSubmit(submitRemote)
-    if not submitRemote then return end
+    if not submitRemote or not submitRemote:IsA("RemoteEvent") or ancientArcSubmitBusy then
+        return false
+    end
 
-    local argVariants = {
-        { "All" },
-        { "SubmitAll" },
-        { "SubmitAllPlants" },
-        { true },
-        {}
-    }
-
-    pcall(function()
-        for _, args in ipairs(argVariants) do
-            if not IsAncientArcSubmitActive() then
-                break
-            end
-            if submitRemote:IsA("RemoteEvent") then
-                submitRemote:FireServer(table.unpack(args))
-            elseif submitRemote:IsA("RemoteFunction") then
-                submitRemote:InvokeServer(table.unpack(args))
-            end
-            task.wait(0.08)
+    ancientArcSubmitBusy = true
+    local ok = pcall(function()
+        if not IsAncientArcSubmitActive() then
+            return
         end
+        submitRemote:FireServer({
+            Token = GetActiveArcToken(),
+            Mode = "All"
+        })
     end)
+    ancientArcSubmitBusy = false
+    return ok
 end
 
 local function FindAncientTrialsSubmitRemote()
@@ -1785,10 +1779,17 @@ CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
     end
 end)
 CreateToggle(SecAncientArc, "Required Submit Plant", function(state)
-    getgenv().ZedHubConfig.AutoSubmit = state
-    enabled["Auto Submit Required Fruit"] = state
-    if state then
+    local active = (state == true)
+    getgenv().ZedHubConfig.AutoSubmit = active
+    enabled["Auto Submit Required Fruit"] = active
+    if active then
         pcall(GetAncientArcRequiredData)
+        local submitRemote = FindAncientArcSubmitRemote()
+        if submitRemote then
+            task.spawn(function()
+                pcall(FireAncientArcSubmit, submitRemote)
+            end)
+        end
     end
 end)
 
@@ -2410,19 +2411,19 @@ task.spawn(function()
     end
 end)
 
-Fn14("Auto Submit Required Fruit", function()
-    if not IsAncientArcSubmitActive() then
-        return
+-- LOOP REQUIRED SUBMIT PLANT (DISAMAKAN DENGAN UJI COBA BERHASIL)
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsAncientArcSubmitActive() then
+            local submitRemote = FindAncientArcSubmitRemote()
+            if submitRemote then
+                pcall(FireAncientArcSubmit, submitRemote)
+            end
+            task.wait(1.5)
+        else
+            task.wait(0.35)
+        end
     end
-
-    local submitRemote = FindAncientArcSubmitRemote()
-    if not submitRemote then
-        task.wait(1.5)
-        return
-    end
-
-    FireAncientArcSubmit(submitRemote)
-    task.wait(1)
 end)
 
 Fn14("Auto Submit Ancient Trials", function()
