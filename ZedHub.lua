@@ -122,6 +122,10 @@ local function IsAncientTrialsCollectActive()
     return ancientTrialsCollectActive == true
 end
 
+local function IsAncientTrialsSubmitActive()
+    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AncientTrials and getgenv().ZedHubConfig.AncientTrials.AutoSubmit == true)
+end
+
 local function SetShopFlag(shopKey, fieldKey, state)
     getgenv().ZedHubConfig = getgenv().ZedHubConfig or {}
     getgenv().ZedHubConfig.MainShopBuy = getgenv().ZedHubConfig.MainShopBuy or {}
@@ -974,6 +978,62 @@ local function FireAncientArcSubmit(submitRemote)
     end)
 end
 
+local function FindAncientTrialsSubmitRemote()
+    local found = nil
+    pcall(function()
+        local eventsRoot = gameEvents:FindFirstChild("Events")
+        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
+        local ancientTrials = anubisEvent and anubisEvent:FindFirstChild("AncientTrials")
+
+        if ancientTrials then
+            local direct = ancientTrials:FindFirstChild("TrialsSubmit")
+            if direct and (direct:IsA("RemoteEvent") or direct:IsA("RemoteFunction")) then
+                found = direct
+                return
+            end
+        end
+
+        local searchRoots = { ancientTrials, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
+        for _, root in ipairs(searchRoots) do
+            if root then
+                for _, desc in ipairs(root:GetDescendants()) do
+                    if desc.Name == "TrialsSubmit" and (desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction")) then
+                        found = desc
+                        return
+                    end
+                end
+            end
+        end
+    end)
+    return found
+end
+
+local function FireAncientTrialsSubmit(submitRemote)
+    if not submitRemote then return end
+
+    local argVariants = {
+        { "SubmitAllPlants" },
+        { "SubmitAll" },
+        { "All" },
+        { true },
+        {}
+    }
+
+    pcall(function()
+        for _, args in ipairs(argVariants) do
+            if not IsAncientTrialsSubmitActive() then
+                break
+            end
+            if submitRemote:IsA("RemoteEvent") then
+                submitRemote:FireServer(table.unpack(args))
+            elseif submitRemote:IsA("RemoteFunction") then
+                submitRemote:InvokeServer(table.unpack(args))
+            end
+            task.wait(0.08)
+        end
+    end)
+end
+
 -- =========================================================================
 -- UI INITIALIZATION (PURPLE DAHLIA TRANSPARENT - SPEED HUB GLASS STYLE)
 -- =========================================================================
@@ -1761,12 +1821,7 @@ CreateToggle(SecAncientTrials, "Auto Colection Require Fruits", function(state)
     end
 end)
 CreateToggle(SecAncientTrials, "Auto Submit", function(state)
-    getgenv().ZedHubConfig.AncientTrials.AutoSubmit = state
-    getgenv().ZedHubConfig.AutoSubmit = state
-    enabled["Auto Submit Required Fruit"] = state
-    if state then
-        pcall(GetAncientArcRequiredData)
-    end
+    getgenv().ZedHubConfig.AncientTrials.AutoSubmit = (state == true)
 end)
 CreateToggle(SecAncientTrials, "Auto Claim Chest", function(state)
     getgenv().ZedHubConfig.AncientTrials.AutoClaimChest = state
@@ -2366,6 +2421,21 @@ Fn14("Auto Submit Required Fruit", function()
     end
 
     FireAncientArcSubmit(submitRemote)
+    task.wait(1)
+end)
+
+Fn14("Auto Submit Ancient Trials", function()
+    if not IsAncientTrialsSubmitActive() then
+        return
+    end
+
+    local trialsRemote = FindAncientTrialsSubmitRemote()
+    if not trialsRemote then
+        task.wait(1.5)
+        return
+    end
+
+    FireAncientTrialsSubmit(trialsRemote)
     task.wait(1)
 end)
 
