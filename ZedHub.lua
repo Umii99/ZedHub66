@@ -30,6 +30,7 @@ end
 getgenv().ZedHubConfig = {
     AutoCollect = false,
     AutoSubmit = false,
+    AncientArcToken = 1,
     AncientArcRequirement = {
         Plants = {},
         Count = nil,
@@ -113,6 +114,8 @@ local enabled = {
 
 local requiredPlantCollectActive = false
 local ancientTrialsCollectActive = false
+local ancientArcSubmitBusy = false
+local lastCapturedArcToken = nil
 
 local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
@@ -136,6 +139,29 @@ local function SetShopFlag(shopKey, fieldKey, state)
     }
     getgenv().ZedHubConfig.MainShopBuy[shopKey][fieldKey] = (state == true)
 end
+
+-- Pelacak pasif nilai Token dari pemanggilan Submit asli (tanpa mengubah atau memblokir panggilan)
+pcall(function()
+    if type(hookmetamethod) == "function" and type(getnamecallmethod) == "function" then
+        local oldNamecall
+        oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+            local method = getnamecallmethod()
+            if method == "FireServer" and typeof(self) == "Instance" and self:IsA("RemoteEvent") then
+                local full = self:GetFullName()
+                if self.Name == "Submit" and string.find(full, "AncientArc", 1, true) then
+                    local firstArg = select(1, ...)
+                    if type(firstArg) == "table" and type(firstArg.Token) == "number" then
+                        lastCapturedArcToken = firstArg.Token
+                        if getgenv().ZedHubConfig then
+                            getgenv().ZedHubConfig.AncientArcToken = firstArg.Token
+                        end
+                    end
+                end
+            end
+            return oldNamecall(self, ...)
+        end)
+    end
+end)
 
 local AnubisCoinShopState = {
     Active = false,
@@ -924,7 +950,12 @@ local function FindAncientArcSubmitRemote()
         local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
 
         if ancientArc then
-            for _, preferredName in ipairs({ "SubmitAll", "Submit", "SubmitAllPlants" }) do
+            local directSubmit = ancientArc:FindFirstChild("Submit")
+            if directSubmit and directSubmit:IsA("RemoteEvent") then
+                found = directSubmit
+                return
+            end
+            for _, preferredName in ipairs({ "SubmitAll", "SubmitAllPlants" }) do
                 local direct = ancientArc:FindFirstChild(preferredName)
                 if direct and (direct:IsA("RemoteEvent") or direct:IsA("RemoteFunction")) then
                     found = direct
@@ -940,7 +971,7 @@ local function FindAncientArcSubmitRemote()
                     if desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction") then
                         local low = desc.Name:lower()
                         local parentLow = (desc.Parent and desc.Parent.Name:lower()) or ""
-                        if parentLow == "ancientarc" and (low == "submitall" or low == "submit" or low == "submitallplants") then
+                        if parentLow == "ancientarc" and (low == "submit" or low == "submitall" or low == "submitallplants") then
                             found = desc
                             return
                         end
@@ -952,18 +983,66 @@ local function FindAncientArcSubmitRemote()
     return found
 end
 
+local function GetAncientArcCandidateTokens()
+    local list = {}
+    local seen = {}
+
+    local function pushToken(val)
+        local n = tonumber(val)
+        if type(n) == "number" and n >= 1 and not seen[n] then
+            seen[n] = true
+            table.insert(list, n)
+        end
+    end
+
+    pushToken(lastCapturedArcToken)
+    pushToken(getgenv().ZedHubConfig and getgenv().ZedHubConfig.AncientArcToken)
+    pushToken(1)
+    pushToken(2)
+    pushToken(3)
+    pushToken(4)
+    pushToken(5)
+
+    return list
+end
+
 local function FireAncientArcSubmit(submitRemote)
-    if not submitRemote then return end
+    if not submitRemote or ancientArcSubmitBusy then
+        return
+    end
 
-    local argVariants = {
-        { "All" },
-        { "SubmitAll" },
-        { "SubmitAllPlants" },
-        { true },
-        {}
-    }
-
+    ancientArcSubmitBusy = true
     pcall(function()
+        if not IsAncientArcSubmitActive() then
+            return
+        end
+
+        if submitRemote.Name == "Submit" and submitRemote:IsA("RemoteEvent") then
+            local tokens = GetAncientArcCandidateTokens()
+            local primaryToken = tokens[1] or 1
+            submitRemote:FireServer({
+                Token = primaryToken,
+                Mode = "All"
+            })
+            if #tokens > 1 and IsAncientArcSubmitActive() then
+                task.wait(0.08)
+                submitRemote:FireServer({
+                    Token = tokens[2],
+                    Mode = "All"
+                })
+            end
+            return
+        end
+
+        local argVariants = {
+            { { Token = (lastCapturedArcToken or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AncientArcToken) or 1), Mode = "All" } },
+            { "All" },
+            { "SubmitAll" },
+            { "SubmitAllPlants" },
+            { true },
+            {}
+        }
+
         for _, args in ipairs(argVariants) do
             if not IsAncientArcSubmitActive() then
                 break
@@ -976,6 +1055,7 @@ local function FireAncientArcSubmit(submitRemote)
             task.wait(0.08)
         end
     end)
+    ancientArcSubmitBusy = false
 end
 
 local function FindAncientTrialsSubmitRemote()
@@ -1785,10 +1865,17 @@ CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
     end
 end)
 CreateToggle(SecAncientArc, "Required Submit Plant", function(state)
-    getgenv().ZedHubConfig.AutoSubmit = state
-    enabled["Auto Submit Required Fruit"] = state
-    if state then
+    local active = (state == true)
+    getgenv().ZedHubConfig.AutoSubmit = active
+    enabled["Auto Submit Required Fruit"] = active
+    if active then
         pcall(GetAncientArcRequiredData)
+        local submitRemote = FindAncientArcSubmitRemote()
+        if submitRemote then
+            task.spawn(function()
+                pcall(FireAncientArcSubmit, submitRemote)
+            end)
+        end
     end
 end)
 
@@ -2422,7 +2509,7 @@ Fn14("Auto Submit Required Fruit", function()
     end
 
     FireAncientArcSubmit(submitRemote)
-    task.wait(1)
+    task.wait(1.2)
 end)
 
 Fn14("Auto Submit Ancient Trials", function()
