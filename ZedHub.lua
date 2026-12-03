@@ -3119,4 +3119,154 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
+-- =========================================================================
+-- MEKANIK TURKEY HUNT (AUTO START HUNT + AUTO CLAIM HUNT ITEM)
+-- =========================================================================
+task.spawn(function()
+    pcall(function()
+        local lastHuntStart = 0
+
+        local function getThanksgivingFolder()
+            local ge = gameEvents and gameEvents:FindFirstChild("Events")
+            if ge and ge:FindFirstChild("ThanksgivingEvent") then
+                return ge.ThanksgivingEvent
+            end
+            local rsGe = ReplicatedStorage:FindFirstChild("GameEvents")
+            local rsEv = rsGe and rsGe:FindFirstChild("Events")
+            return rsEv and rsEv:FindFirstChild("ThanksgivingEvent")
+        end
+
+        local function getHuntPartPos(obj)
+            if not obj then return nil end
+            if obj:IsA("BasePart") then
+                return obj.Position
+            elseif obj:IsA("Model") then
+                if obj.PrimaryPart then
+                    return obj.PrimaryPart.Position
+                end
+                local part = obj:FindFirstChildWhichIsA("BasePart", true)
+                if part then
+                    return part.Position
+                end
+            end
+            return nil
+        end
+
+        local function findHuntTarget()
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if o:IsA("ProximityPrompt") and o.Enabled then
+                    local parent = o.Parent
+                    local full = parent and string.lower(parent:GetFullName()) or ""
+                    if parent and (parent.Name == "HuntRoot" or string.find(full, "hunt", 1, true) or string.find(full, "turkey", 1, true)) then
+                        local pos = getHuntPartPos(parent)
+                        if pos then
+                            return pos, o
+                        end
+                    end
+                end
+            end
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if o.Name == "HuntRoot" then
+                    local pos = getHuntPartPos(o)
+                    if pos then
+                        return pos, o:FindFirstChildWhichIsA("ProximityPrompt", true)
+                    end
+                end
+            end
+            return nil, nil
+        end
+
+        local function moveNearHunt(pos)
+            local char = LocalPlayer.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if not root or not pos then return false end
+            return pcall(function()
+                root.CFrame = CFrame.new(pos + Vector3.new(0, 2.5, 2))
+            end)
+        end
+
+        local function fireHuntPrompt(prompt)
+            if not prompt or not prompt:IsA("ProximityPrompt") or not prompt.Enabled then
+                return false
+            end
+            return pcall(function()
+                if fireproximityprompt then
+                    fireproximityprompt(prompt)
+                else
+                    prompt:InputHoldBegin()
+                    task.wait(prompt.HoldDuration > 0 and prompt.HoldDuration or 0.05)
+                    prompt:InputHoldEnd()
+                end
+            end)
+        end
+
+        local function triggerStartTurkeyHunt()
+            local now = os.clock()
+            if (now - lastHuntStart) < 4 then
+                return false
+            end
+            lastHuntStart = now
+            local folder = getThanksgivingFolder()
+            local rf = folder and folder:FindFirstChild("StartTurkeyHunt")
+            if rf and rf:IsA("RemoteFunction") then
+                local ok = pcall(function()
+                    rf:InvokeServer()
+                end)
+                return ok
+            end
+            return false
+        end
+
+        local function collectTurkeyHuntIds()
+            local folder = getThanksgivingFolder()
+            if not folder then return 0 end
+            local getRf = folder:FindFirstChild("GetTurkeyHunt")
+            local collectRf = folder:FindFirstChild("CollectHuntItem")
+            if not (getRf and collectRf) then return 0 end
+
+            local okG, data = pcall(function()
+                return getRf:InvokeServer()
+            end)
+            if not okG or type(data) ~= "table" then
+                return 0
+            end
+
+            local claimed = 0
+            for _, entry in pairs(data) do
+                if type(entry) == "table" and entry.Id then
+                    pcall(function()
+                        collectRf:InvokeServer(entry.Id)
+                    end)
+                    claimed += 1
+                end
+            end
+            return claimed
+        end
+
+        while ScreenGui and ScreenGui.Parent and task.wait(0.6) do
+            pcall(function()
+                local cfg = getgenv().ZedHubConfig and getgenv().ZedHubConfig.TurkeyHunt
+                if not cfg then return end
+
+                local pos, prompt = findHuntTarget()
+
+                if cfg.AutoStartHunt and not pos then
+                    triggerStartTurkeyHunt()
+                    task.wait(0.5)
+                    pos, prompt = findHuntTarget()
+                end
+
+                if cfg.AutoClaimHuntItem then
+                    if pos then
+                        moveNearHunt(pos)
+                        task.wait(0.15)
+                        fireHuntPrompt(prompt)
+                    end
+                    collectTurkeyHuntIds()
+                end
+            end)
+        end
+    end)
+end)
+
 print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed + Ancient Arc & AncientTrials Ready!")
