@@ -1,5 +1,5 @@
 --[[
-    ZEDHUB - PURPLE DAHLIA TRANSPARENT UI (SPEED HUB GLASS STYLE + ANUBIS MULTI-SELECT + 3 SHOP AUTO BUY FIXED)
+    ZEDHUB - PURPLE DAHLIA TRANSPARENT UI (SPEED HUB GLASS STYLE + ANUBIS MULTI-SELECT + 3 SHOP AUTO BUY FIXED + ANTI AFK)
 ]]
 
 local Players = game:GetService("Players")
@@ -88,7 +88,8 @@ getgenv().ZedHubConfig = {
     Settings = {
         PerformanceMode = false,
         WebhookEnabled = false,
-        WebhookUrl = ""
+        WebhookUrl = "",
+        AntiAfk = false
     }
 }
 
@@ -2308,7 +2309,7 @@ end
 getgenv().ZedHubLog = AppendConsoleLog
 
 -- =========================================================================
--- TAB SETTINGS: BUKA TUTUP PERFORMA & BUKA TUTUP WEBHOOK (WARNA PURPLE DAHLIA)
+-- TAB SETTINGS: BUKA TUTUP PERFORMA, BUKA TUTUP WEBHOOK & ANTI AFK
 -- =========================================================================
 local SecPerformance = CreateAccordionSection(TabSettings, "PERFORMA")
 
@@ -2392,6 +2393,38 @@ CreateToggle(SecWebhook, "Aktifkan Webhook", function(state)
     getgenv().ZedHubConfig.Settings.WebhookUrl = cleanUrl
     getgenv().ZedHubConfig.Settings.WebhookEnabled = (state == true)
     AppendConsoleLog(state and "Webhook enabled." or "Webhook disabled.")
+end)
+
+local SecAntiAfk = CreateAccordionSection(TabSettings, "ANTI AFK")
+
+local antiAfkHookReady = false
+local function EnsureAntiAfkReady()
+    if antiAfkHookReady then return end
+    antiAfkHookReady = true
+    pcall(function()
+        if LocalPlayer and LocalPlayer.Idled then
+            LocalPlayer.Idled:Connect(function()
+                if getgenv().ZedHubConfig and getgenv().ZedHubConfig.Settings and getgenv().ZedHubConfig.Settings.AntiAfk then
+                    pcall(function()
+                        local vu = rawget(getgenv(), "VirtualUser") or game:GetService("VirtualUser")
+                        if vu then
+                            vu:CaptureController()
+                            vu:ClickButton2(Vector2.new())
+                        end
+                    end)
+                end
+            end)
+        end
+    end)
+end
+
+CreateToggle(SecAntiAfk, "Anti AFK (On / Off)", function(state)
+    local active = (state == true)
+    getgenv().ZedHubConfig.Settings.AntiAfk = active
+    if active then
+        EnsureAntiAfkReady()
+    end
+    AppendConsoleLog(active and "Anti AFK enabled." or "Anti AFK disabled.")
 end)
 
 ClearConsoleBtn.MouseButton1Click:Connect(function()
@@ -2957,6 +2990,22 @@ task.spawn(function()
     end
 end)
 
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent and task.wait(45) do
+        pcall(function()
+            local cfg = getgenv().ZedHubConfig and getgenv().ZedHubConfig.Settings
+            if cfg and cfg.AntiAfk then
+                EnsureAntiAfkReady()
+                local vu = rawget(getgenv(), "VirtualUser") or game:GetService("VirtualUser")
+                if vu then
+                    vu:CaptureController()
+                    vu:ClickButton2(Vector2.new())
+                end
+            end
+        end)
+    end
+end)
+
 -- =========================================================================
 -- POP-UP AUTO CLOSE ON OUTSIDE UI CLICK + FPS + RAINBOW + CONTROLS
 -- =========================================================================
@@ -3269,4 +3318,4 @@ task.spawn(function()
     end)
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed + Ancient Arc & AncientTrials Ready!")
+print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed + Ancient Arc & AncientTrials + Anti AFK Ready!")
