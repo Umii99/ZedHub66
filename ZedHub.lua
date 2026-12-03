@@ -714,14 +714,15 @@ local function FindAnubisScalePrompt(rootPart)
             if not isNpc then
                 local pos = GetAnubisPromptPos(d)
                 local dist = pos and (pos - rootPart.Position).Magnitude or math.huge
-                if dist <= 25 and (
-                    own:find("addfruit", 1, true)
+                local isScaleMatch = own:find("addfruit", 1, true)
                     or own:find("add fruit", 1, true)
                     or full:find("addfruittoscale", 1, true)
                     or full:find("anubisscale", 1, true)
-                ) then
-                    local bonus = (own:find("addfruit", 1, true) or own:find("add fruit", 1, true) or full:find("addfruittoscale", 1, true)) and 20 or 0
-                    local sc = dist - bonus
+                if dist <= 25 and isScaleMatch then
+                    local isExactAddFruit = own:find("addfruit", 1, true)
+                        or own:find("add fruit", 1, true)
+                        or full:find("addfruittoscale", 1, true)
+                    local sc = isExactAddFruit and (dist - 20) or dist
                     if sc < bestScore then
                         best, bestScore = d, sc
                     end
@@ -793,7 +794,6 @@ local function RunAnubisSubmitHighFruitStep()
                 break
             end
         end
-        held = char:FindFirstChildOfClass("Tool")
     end
 
     if targetFruit.Parent == bp then
