@@ -120,6 +120,9 @@ local ancientTrialsCollectActive = false
 local ancientArcSubmitBusy = false
 local ancientTrialsSubmitBusy = false
 local ancientArcRestartBusy = false
+local turkeyHuntStartBusy = false
+local turkeyHuntClaimBusy = false
+local lastTurkeyHuntStartTime = 0
 
 local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
@@ -136,6 +139,14 @@ end
 local function IsAncientArcRestartActive()
     return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoRestart == true)
         or (enabled["Auto Restart"] == true)
+end
+
+local function IsAutoStartHuntActive()
+    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.TurkeyHunt and getgenv().ZedHubConfig.TurkeyHunt.AutoStartHunt == true)
+end
+
+local function IsAutoClaimHuntItemActive()
+    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.TurkeyHunt and getgenv().ZedHubConfig.TurkeyHunt.AutoClaimHuntItem == true)
 end
 
 local function SetShopFlag(shopKey, fieldKey, state)
@@ -726,7 +737,7 @@ local function ShouldPreventItem(tool)
 end
 
 -- =========================================================================
--- FUNGSI SELL, COLLECT, SUBMIT & TOOL (MEKANIK TERUJI)
+-- FUNGSI SELL, COLLECT, SUBMIT, TURKEY HUNT & TOOL (MEKANIK TERUJI)
 -- =========================================================================
 local sellFunction = {}
 local tbl6 = {
@@ -830,6 +841,149 @@ local m = {
     leafy = {"mango", "strawberry", "blueberry", "sugar apple", "tomato", "beanstalk"},
     stalky = {"beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"}
 }
+
+-- MEKANIK TURKEY HUNT (START + TP/MENDEKAT + PROMPT + COLLECT ID)
+local function GetThanksgivingEventFolder()
+    local eventsRoot = gameEvents and gameEvents:FindFirstChild("Events")
+    if eventsRoot and eventsRoot:FindFirstChild("ThanksgivingEvent") then
+        return eventsRoot.ThanksgivingEvent
+    end
+    local rsEvents = ReplicatedStorage:FindFirstChild("GameEvents")
+    local rsSub = rsEvents and rsEvents:FindFirstChild("Events")
+    return rsSub and rsSub:FindFirstChild("ThanksgivingEvent")
+end
+
+local function GetHuntPartPosition(obj)
+    if not obj then return nil end
+    if obj:IsA("BasePart") then
+        return obj.Position
+    elseif obj:IsA("Model") then
+        if obj.PrimaryPart then
+            return obj.PrimaryPart.Position
+        end
+        local part = obj:FindFirstChildWhichIsA("BasePart", true)
+        if part then
+            return part.Position
+        end
+    end
+    return nil
+end
+
+local function FindTurkeyHuntTarget()
+    for _, o in ipairs(workspace:GetDescendants()) do
+        if o:IsA("ProximityPrompt") and o.Enabled then
+            local parent = o.Parent
+            local full = parent and string.lower(parent:GetFullName()) or ""
+            if parent and (parent.Name == "HuntRoot" or string.find(full, "hunt", 1, true) or string.find(full, "turkey", 1, true)) then
+                local pos = GetHuntPartPosition(parent)
+                if pos then
+                    return pos, o
+                end
+            end
+        end
+    end
+    for _, o in ipairs(workspace:GetDescendants()) do
+        if o.Name == "HuntRoot" then
+            local pos = GetHuntPartPosition(o)
+            if pos then
+                return pos, o:FindFirstChildWhichIsA("ProximityPrompt", true)
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function MoveNearHuntPosition(pos)
+    if not pos then return false end
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return false end
+    local ok = pcall(function()
+        root.CFrame = CFrame.new(pos + Vector3.new(0, 2.5, 2))
+    end)
+    return ok
+end
+
+local function TriggerHuntPrompt(prompt)
+    if not prompt or not prompt:IsA("ProximityPrompt") or not prompt.Enabled then
+        return false
+    end
+    return pcall(function()
+        if fireproximityprompt then
+            fireproximityprompt(prompt)
+        else
+            prompt:InputHoldBegin()
+            task.wait(prompt.HoldDuration > 0 and prompt.HoldDuration or 0.05)
+            prompt:InputHoldEnd()
+        end
+    end)
+end
+
+local function InvokeTurkeyHuntStart(force)
+    if turkeyHuntStartBusy then return false end
+    local now = os.clock()
+    if not force and (now - lastTurkeyHuntStartTime) < 4 then
+        return false
+    end
+    local folder = GetThanksgivingEventFolder()
+    local rf = folder and folder:FindFirstChild("StartTurkeyHunt")
+    if not rf or not rf:IsA("RemoteFunction") then
+        return false
+    end
+    turkeyHuntStartBusy = true
+    lastTurkeyHuntStartTime = now
+    local ok = pcall(function()
+        rf:InvokeServer()
+    end)
+    turkeyHuntStartBusy = false
+    return ok
+end
+
+local function ClaimTurkeyHuntIds()
+    local folder = GetThanksgivingEventFolder()
+    if not folder then return 0 end
+    local getRf = folder:FindFirstChild("GetTurkeyHunt")
+    local collectRf = folder:FindFirstChild("CollectHuntItem")
+    if not getRf or not getRf:IsA("RemoteFunction") or not collectRf or not collectRf:IsA("RemoteFunction") then
+        return 0
+    end
+    local okG, data = pcall(function()
+        return getRf:InvokeServer()
+    end)
+    if not okG or type(data) ~= "table" then
+        return 0
+    end
+    local claimed = 0
+    for _, entry in pairs(data) do
+        if type(entry) == "table" and entry.Id then
+            pcall(function()
+                collectRf:InvokeServer(entry.Id)
+            end)
+            claimed += 1
+        end
+    end
+    return claimed
+end
+
+local function RunTurkeyHuntClaimStep()
+    if turkeyHuntClaimBusy then return end
+    turkeyHuntClaimBusy = true
+    pcall(function()
+        local pos, prompt = FindTurkeyHuntTarget()
+        if not pos and IsAutoStartHuntActive() then
+            InvokeTurkeyHuntStart(false)
+            task.wait(0.45)
+            pos, prompt = FindTurkeyHuntTarget()
+        end
+        if pos then
+            MoveNearHuntPosition(pos)
+            task.wait(0.15)
+            TriggerHuntPrompt(prompt)
+        end
+        ClaimTurkeyHuntIds()
+    end)
+    turkeyHuntClaimBusy = false
+end
 
 -- MEKANIK REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
 local phys, trs, lt = {}, {}, 0
@@ -1973,10 +2127,22 @@ end)
 
 local SecTurkeyHunt = CreateAccordionSection(TabEvent, "TURKEY HUNT")
 CreateToggle(SecTurkeyHunt, "Auto Start Hunt", function(state)
-    getgenv().ZedHubConfig.TurkeyHunt.AutoStartHunt = state
+    local active = (state == true)
+    getgenv().ZedHubConfig.TurkeyHunt.AutoStartHunt = active
+    if active then
+        task.spawn(function()
+            InvokeTurkeyHuntStart(true)
+        end)
+    end
 end)
 CreateToggle(SecTurkeyHunt, "Auto Claim Hunt Item", function(state)
-    getgenv().ZedHubConfig.TurkeyHunt.AutoClaimHuntItem = state
+    local active = (state == true)
+    getgenv().ZedHubConfig.TurkeyHunt.AutoClaimHuntItem = active
+    if active then
+        task.spawn(function()
+            pcall(RunTurkeyHuntClaimStep)
+        end)
+    end
 end)
 
 -- === 3 SHOP: SEED, EGG, GEAR (FILTER KHUSUS KATEGORI) ===
@@ -2445,6 +2611,33 @@ local Fn14 = function(optionName, callback)
         end
     end)
 end
+
+-- LOOP TURKEY HUNT: AUTO START HUNT
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsAutoStartHuntActive() then
+            local pos = FindTurkeyHuntTarget()
+            if not pos then
+                pcall(InvokeTurkeyHuntStart, false)
+            end
+            task.wait(1.5)
+        else
+            task.wait(0.35)
+        end
+    end
+end)
+
+-- LOOP TURKEY HUNT: AUTO CLAIM HUNT ITEM (TP/MENDEKAT + PROMPT + COLLECT ID)
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsAutoClaimHuntItemActive() then
+            pcall(RunTurkeyHuntClaimStep)
+            task.wait(0.6)
+        else
+            task.wait(0.35)
+        end
+    end
+end)
 
 -- LOOP REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
 task.spawn(function()
