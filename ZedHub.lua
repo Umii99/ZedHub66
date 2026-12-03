@@ -138,6 +138,12 @@ local function IsAncientArcRestartActive()
         or (enabled["Auto Restart"] == true)
 end
 
+local function IsAnubisSubmitHighFruitActive()
+    return getgenv().ZedHubConfig
+        and getgenv().ZedHubConfig.AnubisScale
+        and getgenv().ZedHubConfig.AnubisScale.SubmitHighFruit == true
+end
+
 local function SetShopFlag(shopKey, fieldKey, state)
     getgenv().ZedHubConfig = getgenv().ZedHubConfig or {}
     getgenv().ZedHubConfig.MainShopBuy = getgenv().ZedHubConfig.MainShopBuy or {}
@@ -633,6 +639,172 @@ local function getHieroglyphicTargets()
         end
     end
     return targets
+end
+
+-- =========================================================================
+-- ANUBIS SCALE: SUBMIT HIGH FRUIT (TANPA LOG SCAN BUAH KE CONSOLE)
+-- =========================================================================
+local anubisBlockedKeywords = {
+    "age", "yrs", "lvl", "level", "pet", "seal", "koi", "eagle", "bald",
+    "owl", "crow", "hawk", "cat", "dog", "bunny", "fox", "bear", "frog",
+    "bee", "dragon", "fish", "carp", "glider", "seed", "pack", "chest",
+    "egg", "ticket", "gear", "rake", "harvest", "sprinkler", "trowel",
+    "watering", "shovel", "staff", "rod", "can", "magnet", "toy", "treat",
+    "food", "bag", "kit", "nightmare", "giant", "mega", "tiny", "huge", "titanic"
+}
+
+local anubisSkipNpcKeywords = {
+    "npc", "talk", "chat", "speak", "dialog", "dialogue", "shop", "trade", "quest", "sell", "buy"
+}
+
+local function IsAnubisValidFruit(tool)
+    if not (tool and tool:IsA("Tool")) then
+        return false
+    end
+    local n = tool.Name:lower()
+    if n:find("%[.-age.-%]") or n:find("age%s*%d") or n:find("%[%s*age") then
+        return false
+    end
+    for _, w in ipairs(anubisBlockedKeywords) do
+        if n:find(w, 1, true) then
+            return false
+        end
+    end
+    return n:find("kg", 1, true) or n:match("%d+%.?%d*%s*kg") or n:match("%d+%.?%d*%s*g%f[%A]") ~= nil
+end
+
+local function GetAnubisFruitWeight(tool)
+    if not (tool and tool:IsA("Tool")) then
+        return 0
+    end
+    local n = tool.Name:lower()
+    local kgVal = n:match("(%d+%.?%d*)%s*kg")
+    if kgVal then
+        return (tonumber(kgVal) or 0) * 1000
+    end
+    local gVal = n:match("(%d+%.?%d*)%s*g%f[%A]")
+    if gVal then
+        return tonumber(gVal) or 0
+    end
+    return 0
+end
+
+local function GetAnubisPromptPos(prompt)
+    local p = prompt.Parent
+    if p and p:IsA("Attachment") then return p.WorldPosition end
+    if p and p:IsA("BasePart") then return p.Position end
+    if p and p:IsA("Model") then return p:GetPivot().Position end
+    local bp = prompt:FindFirstAncestorWhichIsA("BasePart")
+    return bp and bp.Position
+end
+
+local function FindAnubisScalePrompt(rootPart)
+    local best, bestScore = nil, math.huge
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if d:IsA("ProximityPrompt") and d.Enabled then
+            local own = (d.Name .. " " .. d.ActionText .. " " .. d.ObjectText):lower()
+            local full = ((d.Parent and d.Parent:GetFullName() or "") .. " " .. own):lower()
+            local isNpc = false
+            for _, nw in ipairs(anubisSkipNpcKeywords) do
+                if own:find(nw, 1, true) then
+                    isNpc = true
+                    break
+                end
+            end
+            if not isNpc then
+                local pos = GetAnubisPromptPos(d)
+                local dist = pos and (pos - rootPart.Position).Magnitude or math.huge
+                if dist <= 25 and (
+                    own:find("addfruit", 1, true)
+                    or own:find("add fruit", 1, true)
+                    or full:find("addfruittoscale", 1, true)
+                    or full:find("anubisscale", 1, true)
+                ) then
+                    local bonus = (own:find("addfruit", 1, true) or own:find("add fruit", 1, true) or full:find("addfruittoscale", 1, true)) and 20 or 0
+                    local sc = dist - bonus
+                    if sc < bestScore then
+                        best, bestScore = d, sc
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function PickHighestAnubisFruit(char, backpack)
+    local bestTool = nil
+    local bestWeight = -1
+
+    local function consider(it)
+        if IsAnubisValidFruit(it) then
+            local w = GetAnubisFruitWeight(it)
+            if w > bestWeight then
+                bestWeight = w
+                bestTool = it
+            end
+        end
+    end
+
+    if backpack then
+        for _, it in ipairs(backpack:GetChildren()) do
+            consider(it)
+        end
+    end
+    if char then
+        for _, it in ipairs(char:GetChildren()) do
+            consider(it)
+        end
+    end
+
+    return bestTool
+end
+
+local function RunAnubisSubmitHighFruitStep()
+    if not IsAnubisSubmitHighFruitActive() then
+        return
+    end
+
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not (char and hum and bp and root) then
+        return
+    end
+
+    local pr = FindAnubisScalePrompt(root)
+    local act = pr and (pr.ActionText .. " " .. pr.ObjectText):lower() or ""
+    if not pr or not pr.Enabled or act:find("cooldown", 1, true) or act:find("wait", 1, true) then
+        return
+    end
+
+    local targetFruit = PickHighestAnubisFruit(char, bp)
+    if not targetFruit then
+        return
+    end
+
+    local held = char:FindFirstChildOfClass("Tool")
+    if held and held ~= targetFruit then
+        for _ = 1, 3 do
+            pcall(function() hum:UnequipTools() end)
+            task.wait(0.12)
+            if not char:FindFirstChildOfClass("Tool") then
+                break
+            end
+        end
+        held = char:FindFirstChildOfClass("Tool")
+    end
+
+    if targetFruit.Parent == bp then
+        pcall(function() hum:EquipTool(targetFruit) end)
+        task.wait(0.2)
+    end
+
+    local activeTool = char:FindFirstChildOfClass("Tool")
+    if activeTool and IsAnubisValidFruit(activeTool) then
+        pcall(fireproximityprompt, pr)
+    end
 end
 
 local scannedFruits = {}
@@ -1965,7 +2137,7 @@ end)
 
 local SecAnubisScale = CreateAccordionSection(TabEvent, "ANUBIS SCALE")
 CreateToggle(SecAnubisScale, "Submit High Fruit", function(state)
-    getgenv().ZedHubConfig.AnubisScale.SubmitHighFruit = state
+    getgenv().ZedHubConfig.AnubisScale.SubmitHighFruit = (state == true)
 end)
 CreateToggle(SecAnubisScale, "Auto Finish", function(state)
     getgenv().ZedHubConfig.AnubisScale.AutoFinish = state
@@ -2445,6 +2617,18 @@ local Fn14 = function(optionName, callback)
         end
     end)
 end
+
+-- LOOP ANUBIS SCALE: SUBMIT HIGH FRUIT (TANPA LOG SCAN BUAH KE CONSOLE)
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsAnubisSubmitHighFruitActive() then
+            pcall(RunAnubisSubmitHighFruitStep)
+            task.wait(2.1)
+        else
+            task.wait(0.35)
+        end
+    end
+end)
 
 -- LOOP REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
 task.spawn(function()
