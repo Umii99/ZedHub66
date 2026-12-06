@@ -124,7 +124,6 @@ local ancientTrialsCollectActive = false
 local ancientArcSubmitBusy = false
 local ancientTrialsSubmitBusy = false
 local ancientArcRestartBusy = false
-local festiveSubmitBusy = false
 
 local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
@@ -539,65 +538,6 @@ local function IsAutoBuyChristmasEnabled()
     return enabled["Auto Buy Christmast Seeds & Jingle Bells"] == true
         or ChristmasShopState.Active == true
         or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.Active == true)
-end
-
-local function IsAutoCollectFestiveEnabled()
-    return enabled["Auto Colection Festive Fruit"] == true
-        or ChristmasShopState.AutoCollectFestive == true
-        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestive == true)
-end
-
-local function IsSubmitAllFestiveEnabled()
-    return enabled["Submit All Festive Fruit"] == true
-        or ChristmasShopState.SubmitAllFestive == true
-        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.SubmitAllFestive == true)
-end
-
-local function isBadFestiveObj(o)
-    if not o or o:IsA("GuiObject") or o:IsA("LayerCollector") or o:IsA("UIComponent") then
-        return true
-    end
-    return tostring(o.Name):lower():find("frame", 1, true) ~= nil
-end
-
-local function hasFestiveKeyword(v)
-    if type(v) ~= "string" then return false end
-    return v:lower():find("festive", 1, true) ~= nil
-end
-
-local function checkFestiveTarget(obj)
-    if isBadFestiveObj(obj) or not (obj:IsA("BasePart") or obj:IsA("Model")) or obj:GetAttribute("Favorited") == true then
-        return false
-    end
-    local cur = obj
-    for _ = 1, 4 do
-        if not cur or cur == workspace or isBadFestiveObj(cur) then break end
-        if hasFestiveKeyword(cur.Name) then return true end
-        for k, v in pairs(cur:GetAttributes()) do
-            if hasFestiveKeyword(tostring(k)) or hasFestiveKeyword(v) then return true end
-        end
-        cur = cur.Parent
-    end
-    for _, d in ipairs(obj:GetDescendants()) do
-        if not isBadFestiveObj(d) then
-            if hasFestiveKeyword(d.Name) then return true end
-            for k, v in pairs(d:GetAttributes()) do
-                if hasFestiveKeyword(tostring(k)) or hasFestiveKeyword(v) then return true end
-            end
-        end
-    end
-    return false
-end
-
-local function getFestiveTargets()
-    local targets = {}
-    local root = workspace:FindFirstChild("Plants_Physical") or workspace
-    for _, o in ipairs(root:GetDescendants()) do
-        if checkFestiveTarget(o) then
-            table.insert(targets, o)
-        end
-    end
-    return targets
 end
 
 local scannedFruits = {}
@@ -1100,72 +1040,6 @@ local function FireAncientTrialsSubmit(submitRemote)
     end)
     ancientTrialsSubmitBusy = false
     return ok
-end
-
-local function FindFestiveSubmitRemotes()
-    local found = {}
-    local seen = {}
-    local function addObj(obj)
-        if obj and (obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction")) and not seen[obj] then
-            seen[obj] = true
-            table.insert(found, obj)
-        end
-    end
-
-    pcall(function()
-        local roots = { gameEvents, ReplicatedStorage }
-        for _, root in ipairs(roots) do
-            if root then
-                for _, d in ipairs(root:GetDescendants()) do
-                    if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
-                        local full = d:GetFullName():lower()
-                        local n = d.Name:lower()
-                        if (n:find("submit", 1, true) or n:find("turnin", 1, true) or n:find("deliver", 1, true))
-                            and (full:find("festive", 1, true) or full:find("christma", 1, true)
-                                or full:find("xmas", 1, true) or full:find("holiday", 1, true)
-                                or full:find("winter", 1, true) or full:find("event", 1, true)) then
-                            addObj(d)
-                        end
-                    end
-                end
-            end
-        end
-    end)
-
-    return found
-end
-
-local function FireSubmitAllFestive()
-    if festiveSubmitBusy then
-        return false
-    end
-    festiveSubmitBusy = true
-    local fired = false
-
-    pcall(function()
-        if not IsSubmitAllFestiveEnabled() then
-            return
-        end
-
-        local remotes = FindFestiveSubmitRemotes()
-        for _, rem in ipairs(remotes) do
-            if not IsSubmitAllFestiveEnabled() then break end
-            pcall(function()
-                if rem:IsA("RemoteEvent") then
-                    rem:FireServer("All")
-                    rem:FireServer({ Mode = "All", Type = "Festive" })
-                elseif rem:IsA("RemoteFunction") then
-                    rem:InvokeServer("All")
-                    rem:InvokeServer({ Mode = "All", Type = "Festive" })
-                end
-            end)
-            fired = true
-            task.wait(0.08)
-        end
-    end)
-
-    festiveSubmitBusy = false
-    return fired
 end
 
 -- =========================================================================
@@ -1973,11 +1847,6 @@ CreateToggle(SecChristmasShop, "Submit All Festive Fruit", function(state)
     ChristmasShopState.SubmitAllFestive = active
     getgenv().ZedHubConfig.ChristmasEventShop.SubmitAllFestive = active
     enabled["Submit All Festive Fruit"] = active
-    if active then
-        task.spawn(function()
-            pcall(FireSubmitAllFestive)
-        end)
-    end
 end)
 
 local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
@@ -2677,42 +2546,6 @@ Fn14("Auto Sell", function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
--- LOOP AUTO COLECTION FESTIVE FRUIT
-task.spawn(function()
-    while ScreenGui and ScreenGui.Parent do
-        if not IsAutoCollectFestiveEnabled() then
-            task.wait(0.4)
-        elseif maxInv() then
-            task.wait(1)
-        else
-            local rem = FindCollectRemote()
-            if rem then
-                local targets = getFestiveTargets()
-                for _, it in ipairs(targets) do
-                    if not IsAutoCollectFestiveEnabled() or not ScreenGui or not ScreenGui.Parent then
-                        break
-                    end
-                    pcall(rem.FireServer, rem, {it})
-                    task.wait(0.03)
-                end
-            end
-            task.wait(0.75)
-        end
-    end
-end)
-
--- LOOP SUBMIT ALL FESTIVE FRUIT
-task.spawn(function()
-    while ScreenGui and ScreenGui.Parent do
-        if IsSubmitAllFestiveEnabled() then
-            pcall(FireSubmitAllFestive)
-            task.wait(1.5)
-        else
-            task.wait(0.35)
-        end
-    end
-end)
-
 local function HasStockInFrame(itemFrame)
     if not itemFrame then return false end
 
@@ -3324,135 +3157,4 @@ task.spawn(function()
                 local pos, prompt = findHuntTarget()
 
                 if cfg.AutoStartHunt and not pos then
-                    triggerStartTurkeyHunt()
-                    task.wait(0.5)
-                    pos, prompt = findHuntTarget()
-                end
-
-                if cfg.AutoClaimHuntItem then
-                    if pos then
-                        moveNearHunt(pos)
-                        task.wait(0.15)
-                        fireHuntPrompt(prompt)
-                    end
-                    collectTurkeyHuntIds()
-                end
-            end)
-        end
-    end)
-end)
-
--- =========================================================================
--- MEKANIK AUTO BUY CHRISTMAST SEEDS & JINGLE BELLS (JEDA SEDANG)
--- =========================================================================
-task.defer(function()
-    local busy = false
-    local cachedShopCF = nil
-    local lastScanClock = 0
-
-    local WAIT_AFTER_TP = 0.45
-    local WAIT_PER_ITEM = 0.15
-    local WAIT_BEFORE_RETURN = 0.35
-    local LOOP_INTERVAL_ON = 1.2
-    local LOOP_INTERVAL_OFF = 0.35
-
-    local function getShopCF()
-        if cachedShopCF and (os.clock() - lastScanClock) < 5 then
-            return cachedShopCF
-        end
-        lastScanClock = os.clock()
-
-        local ok, best = pcall(function()
-            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-            local found, dist0 = nil, math.huge
-            for _, v in ipairs(workspace:GetDescendants()) do
-                if v:IsA("BasePart") then
-                    local n = v:GetFullName():lower()
-                    if (n:find("snow", 1, true) or n:find("christma", 1, true) or n:find("jingle", 1, true) or n:find("seed", 1, true))
-                        and (n:find("shop", 1, true) or n:find("seed", 1, true) or n:find("stand", 1, true)) then
-                        local d = hrp and (v.Position - hrp.Position).Magnitude or 0
-                        if d < dist0 then
-                            dist0, found = d, v.CFrame
-                        end
-                    end
-                end
-            end
-            return found
-        end)
-
-        if ok and best then
-            cachedShopCF = best
-        end
-        return cachedShopCF
-    end
-
-    local function getSelectedLists()
-        local cfg = getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop
-        local seeds = (#ChristmasShopState.SelectedSeedItems > 0 and ChristmasShopState.SelectedSeedItems)
-            or (cfg and #cfg.SelectedSeedItems > 0 and cfg.SelectedSeedItems)
-            or (enabled["Christmast Seeds Shop"] or {})
-        local bells = (#ChristmasShopState.SelectedBellItems > 0 and ChristmasShopState.SelectedBellItems)
-            or (cfg and #cfg.SelectedBellItems > 0 and cfg.SelectedBellItems)
-            or (enabled["Jingle Bells Shop"] or {})
-        return seeds, bells
-    end
-
-    local function buySelectedOnce()
-        if busy then return end
-        local rem = ReplicatedStorage:FindFirstChild("GameEvents") and ReplicatedStorage.GameEvents:FindFirstChild("BuyEventShopStock", true)
-        local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-        local cf = getShopCF()
-        if not (rem and hrp and cf) then return end
-
-        local seedList, bellList = getSelectedLists()
-        if #seedList == 0 and #bellList == 0 then return end
-
-        busy = true
-        pcall(function()
-            local old = hrp.CFrame
-            hrp.CFrame = cf * CFrame.new(0, 0, 4)
-            task.wait(WAIT_AFTER_TP)
-
-            for _, itemName in ipairs(seedList) do
-                if not IsAutoBuyChristmasEnabled() then break end
-                local clean = tostring(itemName or ""):gsub("^%s*(.-)%s*$", "%1")
-                if clean ~= "" then
-                    for _, s in ipairs(seedShops) do
-                        pcall(function() rem:FireServer(clean, s) end)
-                        task.wait(WAIT_PER_ITEM)
-                    end
-                    LogBoughtItem(clean, "Christmast Seeds Shop")
-                end
-            end
-
-            for _, itemName in ipairs(bellList) do
-                if not IsAutoBuyChristmasEnabled() then break end
-                local clean = tostring(itemName or ""):gsub("^%s*(.-)%s*$", "%1")
-                if clean ~= "" then
-                    for _, s in ipairs(bellShops) do
-                        pcall(function() rem:FireServer(clean, s) end)
-                        task.wait(WAIT_PER_ITEM)
-                    end
-                    LogBoughtItem(clean, "Jingle Bells Shop")
-                end
-            end
-
-            task.wait(WAIT_BEFORE_RETURN)
-            if hrp and hrp.Parent then
-                hrp.CFrame = old
-            end
-        end)
-        busy = false
-    end
-
-    while ScreenGui and ScreenGui.Parent do
-        if IsAutoBuyChristmasEnabled() and not busy then
-            pcall(buySelectedOnce)
-            task.wait(LOOP_INTERVAL_ON)
-        else
-            task.wait(LOOP_INTERVAL_OFF)
-        end
-    end
-end)
-
-print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + Ancient Arc & AncientTrials + Anti AFK Ready!")
+                    triggerStartTurkey
