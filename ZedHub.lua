@@ -143,6 +143,11 @@ local function IsAncientArcRestartActive()
         or (enabled["Auto Restart"] == true)
 end
 
+local function IsAutoCollectFestiveFruitActive()
+    return enabled["Auto Colection Festive Fruit"] == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestiveFruit == true)
+end
+
 local function IsAutoSubmitAllFestiveFruitActive()
     return enabled["Auto Submit All Festive Fruit"] == true
         or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoSubmitAllFestiveFruit == true)
@@ -1092,6 +1097,81 @@ local function FireAncientTrialsSubmit(submitRemote)
 end
 
 -- =========================================================================
+-- MEKANIK AUTO COLECTION FESTIVE FRUIT (TERISOLASI DALAM DO...END)
+-- =========================================================================
+do
+    local festCache, festClock, festBusy = {}, 0, false
+
+    local function isFestivePlant(nameStr)
+        local s = tostring(nameStr or ""):lower()
+        return s:find("festive", 1, true)
+            or s:find("christ", 1, true)
+            or s:find("jingle", 1, true)
+            or s:find("candy", 1, true)
+            or s:find("peppermint", 1, true)
+            or s:find("mistletoe", 1, true)
+            or s:find("nutcracker", 1, true)
+    end
+
+    local function getFestivePlants(forceRefresh)
+        if not forceRefresh and (os.clock() - festClock) < 4 then
+            return festCache
+        end
+        festClock = os.clock()
+        table.clear(festCache)
+
+        pcall(function()
+            for _, desc in ipairs(workspace:GetDescendants()) do
+                if desc.Name == "Plants_Physical" then
+                    for _, plant in ipairs(desc:GetChildren()) do
+                        if plant:GetAttribute("Favorited") ~= true and isFestivePlant(plant.Name) then
+                            table.insert(festCache, plant)
+                        end
+                    end
+                end
+            end
+        end)
+
+        return festCache
+    end
+
+    rawset(getgenv(), "ZedHarvestFestiveOnce", function()
+        if festBusy or not IsAutoCollectFestiveFruitActive() then
+            return
+        end
+        local rem = FindCollectRemote()
+        if not rem then
+            return
+        end
+
+        festBusy = true
+        pcall(function()
+            local batch = {}
+            for _, plant in ipairs(getFestivePlants(false)) do
+                if not IsAutoCollectFestiveFruitActive() then break end
+                if plant and plant.Parent then
+                    for _, folderKey in ipairs({"Fruits", "Fruit_Spawn"}) do
+                        local subFolder = plant:FindFirstChild(folderKey)
+                        if subFolder then
+                            for _, item in ipairs(subFolder:GetDescendants()) do
+                                if (item:IsA("BasePart") or item:IsA("Model")) and item:GetAttribute("Favorited") ~= true then
+                                    table.insert(batch, item)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            if #batch > 0 and IsAutoCollectFestiveFruitActive() then
+                pcall(rem.FireServer, rem, batch)
+            end
+        end)
+        festBusy = false
+    end)
+end
+
+-- =========================================================================
 -- UI INITIALIZATION (PURPLE DAHLIA TRANSPARENT - SPEED HUB GLASS STYLE)
 -- =========================================================================
 local DahliaBgMain = Color3.fromRGB(42, 16, 68)
@@ -1830,8 +1910,8 @@ local function CreateActionToggle(parentSec, text, callback)
 end
 
 -- === TAB EVENT & SHOP ===
-local SecAncientArc = CreateAccordionSection(TabEvent, "ANCIENT ARC")
-CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
+local SecChristmasGift = CreateAccordionSection(TabEvent, "CHRISTMAST GIFT")
+CreateToggle(SecChristmasGift, "Required Collection Plant", function(state)
     requiredPlantCollectActive = (state == true)
     getgenv().ZedHubConfig.AutoCollect = state
     enabled["Auto Collect Required Fruit"] = state
@@ -1840,7 +1920,7 @@ CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
         pcall(GetAncientArcRequiredData)
     end
 end)
-CreateToggle(SecAncientArc, "Required Submit Plant", function(state)
+CreateToggle(SecChristmasGift, "Required Submit Plant", function(state)
     local active = (state == true)
     getgenv().ZedHubConfig.AutoSubmit = active
     enabled["Auto Submit Required Fruit"] = active
@@ -1854,7 +1934,7 @@ CreateToggle(SecAncientArc, "Required Submit Plant", function(state)
         end
     end
 end)
-CreateToggle(SecAncientArc, "Auto Restart", function(state)
+CreateToggle(SecChristmasGift, "Auto Restart", function(state)
     local active = (state == true)
     getgenv().ZedHubConfig.AutoRestart = active
     enabled["Auto Restart"] = active
@@ -1890,6 +1970,11 @@ CreateToggle(SecChristmasShop, "Auto Colection Festive Fruit", function(state)
     ChristmasShopState.AutoCollectFestiveFruit = active
     getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestiveFruit = active
     enabled["Auto Colection Festive Fruit"] = active
+    if active and type(rawget(getgenv(), "ZedHarvestFestiveOnce")) == "function" then
+        task.spawn(function()
+            pcall(getgenv().ZedHarvestFestiveOnce)
+        end)
+    end
 end)
 CreateToggle(SecChristmasShop, "Auto Submit All Festive Fruit", function(state)
     local active = (state == true)
@@ -2589,6 +2674,21 @@ task.spawn(function()
     end
 end)
 
+-- LOOP AUTO COLECTION FESTIVE FRUIT
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsAutoCollectFestiveFruitActive() then
+            local fn = rawget(getgenv(), "ZedHarvestFestiveOnce")
+            if type(fn) == "function" then
+                pcall(fn)
+            end
+            task.wait(0.35)
+        else
+            task.wait(0.3)
+        end
+    end
+end)
+
 -- LOOP AUTO SUBMIT ALL FESTIVE FRUIT (TANPA TP, REMOTE EVENT SAJA)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
@@ -3020,82 +3120,86 @@ MinimizeBtn.MouseButton1Click:Connect(function()
     FloatingShadow.Visible = true
 end)
 
-local floatDragging, floatDragStart, floatStartPos, floatMoved
-FloatingBtn.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        floatDragging = true
-        floatMoved = false
-        floatDragStart = input.Position
-        floatStartPos = FloatingBtn.Position
-    end
-end)
-
-UserInputService.InputChanged:Connect(function(input)
-    if floatDragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-        local delta = input.Position - floatDragStart
-        if delta.Magnitude > 5 then
-            floatMoved = true
+do
+    local floatDragging, floatDragStart, floatStartPos, floatMoved
+    FloatingBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            floatDragging = true
+            floatMoved = false
+            floatDragStart = input.Position
+            floatStartPos = FloatingBtn.Position
         end
-        FloatingBtn.Position = UDim2.new(
-            floatStartPos.X.Scale,
-            floatStartPos.X.Offset + delta.X,
-            floatStartPos.Y.Scale,
-            floatStartPos.Y.Offset + delta.Y
-        )
-        if FloatingShadow then
-            FloatingShadow.Position = UDim2.new(
-                FloatingBtn.Position.X.Scale,
-                FloatingBtn.Position.X.Offset - 4,
-                FloatingBtn.Position.Y.Scale,
-                FloatingBtn.Position.Y.Offset - 4
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if floatDragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - floatDragStart
+            if delta.Magnitude > 5 then
+                floatMoved = true
+            end
+            FloatingBtn.Position = UDim2.new(
+                floatStartPos.X.Scale,
+                floatStartPos.X.Offset + delta.X,
+                floatStartPos.Y.Scale,
+                floatStartPos.Y.Offset + delta.Y
             )
+            if FloatingShadow then
+                FloatingShadow.Position = UDim2.new(
+                    FloatingBtn.Position.X.Scale,
+                    FloatingBtn.Position.X.Offset - 4,
+                    FloatingBtn.Position.Y.Scale,
+                    FloatingBtn.Position.Y.Offset - 4
+                )
+            end
         end
-    end
-end)
+    end)
 
-UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        floatDragging = false
-    end
-end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            floatDragging = false
+        end
+    end)
 
-FloatingBtn.MouseButton1Click:Connect(function()
-    if floatMoved then
-        floatMoved = false
-        return
-    end
-    MainFrame.Visible = true
-    RainbowShadow.Visible = true
-    FloatingBtn.Visible = false
-    FloatingShadow.Visible = false
-end)
+    FloatingBtn.MouseButton1Click:Connect(function()
+        if floatMoved then
+            floatMoved = false
+            return
+        end
+        MainFrame.Visible = true
+        RainbowShadow.Visible = true
+        FloatingBtn.Visible = false
+        FloatingShadow.Visible = false
+    end)
+end
 
 CloseBtn.MouseButton1Click:Connect(function()
     ScreenGui:Destroy()
 end)
 
-local dragging, dragStart, startPos
-TopBar.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = MainFrame.Position
-    end
-end)
+do
+    local dragging, dragStart, startPos
+    TopBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = MainFrame.Position
+        end
+    end)
 
-UserInputService.InputChanged:Connect(function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-        local delta = input.Position - dragStart
-        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-        RainbowShadow.Position = MainFrame.Position
-    end
-end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            RainbowShadow.Position = MainFrame.Position
+        end
+    end)
 
-UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = false
-    end
-end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+end
 
 -- =========================================================================
 -- MEKANIK TURKEY HUNT (AUTO START HUNT + AUTO CLAIM HUNT ITEM)
@@ -3360,4 +3464,4 @@ task.defer(function()
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + Ancient Arc & AncientTrials + Anti AFK Ready!")
+print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + CHRISTMAST GIFT & Auto Colection Festive Fruit + Anti AFK Ready!")
