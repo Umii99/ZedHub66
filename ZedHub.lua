@@ -68,8 +68,7 @@ getgenv().ZedHubConfig = {
         Active = false,
         SelectedSeedItems = {},
         SelectedBellItems = {},
-        AutoCollectFestive = false,
-        SubmitAllFestive = false
+        AutoCollectHieroglyphic = false
     },
 
     FallMarketBuy = {
@@ -101,8 +100,7 @@ local enabled = {
     ["Christmast Seeds Shop"] = {},
     ["Jingle Bells Shop"] = {},
     ["Auto Buy Christmast Seeds & Jingle Bells"] = false,
-    ["Auto Colection Festive Fruit"] = false,
-    ["Submit All Festive Fruit"] = false,
+    ["Auto Colection Hieroglyphics Fruit"] = false,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
     ["Select Fall Market Cosmetic Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallCrate.Items,
@@ -157,8 +155,7 @@ local ChristmasShopState = {
     Active = false,
     SelectedSeedItems = {},
     SelectedBellItems = {},
-    AutoCollectFestive = false,
-    SubmitAllFestive = false
+    AutoCollectHieroglyphic = false
 }
 
 local ChristmastSeedsShopItems = {
@@ -538,6 +535,60 @@ local function IsAutoBuyChristmasEnabled()
     return enabled["Auto Buy Christmast Seeds & Jingle Bells"] == true
         or ChristmasShopState.Active == true
         or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.Active == true)
+end
+
+local function IsAutoCollectHieroglyphicEnabled()
+    return enabled["Auto Colection Hieroglyphics Fruit"] == true
+        or ChristmasShopState.AutoCollectHieroglyphic == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectHieroglyphic == true)
+end
+
+local function isBadHieroObj(o)
+    if not o or o:IsA("GuiObject") or o:IsA("LayerCollector") or o:IsA("UIComponent") then
+        return true
+    end
+    return tostring(o.Name):lower():find("frame", 1, true) ~= nil
+end
+
+local function hasHieroKeyword(v)
+    if type(v) ~= "string" then return false end
+    local s = v:lower()
+    return s:find("hieroglyph", 1, true) ~= nil or s:find("hiero", 1, true) ~= nil
+end
+
+local function checkHieroglyphicTarget(obj)
+    if isBadHieroObj(obj) or not (obj:IsA("BasePart") or obj:IsA("Model")) or obj:GetAttribute("Favorited") == true then
+        return false
+    end
+    local cur = obj
+    for _ = 1, 4 do
+        if not cur or cur == workspace or isBadHieroObj(cur) then break end
+        if hasHieroKeyword(cur.Name) then return true end
+        for k, v in pairs(cur:GetAttributes()) do
+            if hasHieroKeyword(tostring(k)) or hasHieroKeyword(v) then return true end
+        end
+        cur = cur.Parent
+    end
+    for _, d in ipairs(obj:GetDescendants()) do
+        if not isBadHieroObj(d) then
+            if hasHieroKeyword(d.Name) then return true end
+            for k, v in pairs(d:GetAttributes()) do
+                if hasHieroKeyword(tostring(k)) or hasHieroKeyword(v) then return true end
+            end
+        end
+    end
+    return false
+end
+
+local function getHieroglyphicTargets()
+    local targets = {}
+    local root = workspace:FindFirstChild("Plants_Physical") or workspace
+    for _, o in ipairs(root:GetDescendants()) do
+        if checkHieroglyphicTarget(o) then
+            table.insert(targets, o)
+        end
+    end
+    return targets
 end
 
 local scannedFruits = {}
@@ -1836,17 +1887,11 @@ CreateActionToggle(SecChristmasShop, "Auto Buy Christmast Seeds & Jingle Bells",
     getgenv().ZedHubConfig.ChristmasEventShop.Active = active
     enabled["Auto Buy Christmast Seeds & Jingle Bells"] = active
 end)
-CreateToggle(SecChristmasShop, "Auto Colection Festive Fruit", function(state)
+CreateToggle(SecChristmasShop, "Auto Colection Hieroglyphics Fruit", function(state)
     local active = (state == true)
-    ChristmasShopState.AutoCollectFestive = active
-    getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestive = active
-    enabled["Auto Colection Festive Fruit"] = active
-end)
-CreateToggle(SecChristmasShop, "Submit All Festive Fruit", function(state)
-    local active = (state == true)
-    ChristmasShopState.SubmitAllFestive = active
-    getgenv().ZedHubConfig.ChristmasEventShop.SubmitAllFestive = active
-    enabled["Submit All Festive Fruit"] = active
+    ChristmasShopState.AutoCollectHieroglyphic = active
+    getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectHieroglyphic = active
+    enabled["Auto Colection Hieroglyphics Fruit"] = active
 end)
 
 local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
@@ -2546,6 +2591,30 @@ Fn14("Auto Sell", function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
+-- LOOP AUTO COLECTION HIEROGLYPHICS FRUIT (RINGAN, TANPA SCAN BERAT / HOOKMETAMETHOD)
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if not IsAutoCollectHieroglyphicEnabled() then
+            task.wait(0.4)
+        elseif maxInv() then
+            task.wait(1)
+        else
+            local rem = FindCollectRemote()
+            if rem then
+                local targets = getHieroglyphicTargets()
+                for _, it in ipairs(targets) do
+                    if not IsAutoCollectHieroglyphicEnabled() or not ScreenGui or not ScreenGui.Parent then
+                        break
+                    end
+                    pcall(rem.FireServer, rem, {it})
+                    task.wait(0.03)
+                end
+            end
+            task.wait(0.75)
+        end
+    end
+end)
+
 local function HasStockInFrame(itemFrame)
     if not itemFrame then return false end
 
@@ -3157,4 +3226,135 @@ task.spawn(function()
                 local pos, prompt = findHuntTarget()
 
                 if cfg.AutoStartHunt and not pos then
-                    triggerStartTurkey
+                    triggerStartTurkeyHunt()
+                    task.wait(0.5)
+                    pos, prompt = findHuntTarget()
+                end
+
+                if cfg.AutoClaimHuntItem then
+                    if pos then
+                        moveNearHunt(pos)
+                        task.wait(0.15)
+                        fireHuntPrompt(prompt)
+                    end
+                    collectTurkeyHuntIds()
+                end
+            end)
+        end
+    end)
+end)
+
+-- =========================================================================
+-- MEKANIK AUTO BUY CHRISTMAST SEEDS & JINGLE BELLS (JEDA SEDANG)
+-- =========================================================================
+task.defer(function()
+    local busy = false
+    local cachedShopCF = nil
+    local lastScanClock = 0
+
+    local WAIT_AFTER_TP = 0.45
+    local WAIT_PER_ITEM = 0.15
+    local WAIT_BEFORE_RETURN = 0.35
+    local LOOP_INTERVAL_ON = 1.2
+    local LOOP_INTERVAL_OFF = 0.35
+
+    local function getShopCF()
+        if cachedShopCF and (os.clock() - lastScanClock) < 5 then
+            return cachedShopCF
+        end
+        lastScanClock = os.clock()
+
+        local ok, best = pcall(function()
+            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            local found, dist0 = nil, math.huge
+            for _, v in ipairs(workspace:GetDescendants()) do
+                if v:IsA("BasePart") then
+                    local n = v:GetFullName():lower()
+                    if (n:find("snow", 1, true) or n:find("christma", 1, true) or n:find("jingle", 1, true) or n:find("seed", 1, true))
+                        and (n:find("shop", 1, true) or n:find("seed", 1, true) or n:find("stand", 1, true)) then
+                        local d = hrp and (v.Position - hrp.Position).Magnitude or 0
+                        if d < dist0 then
+                            dist0, found = d, v.CFrame
+                        end
+                    end
+                end
+            end
+            return found
+        end)
+
+        if ok and best then
+            cachedShopCF = best
+        end
+        return cachedShopCF
+    end
+
+    local function getSelectedLists()
+        local cfg = getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop
+        local seeds = (#ChristmasShopState.SelectedSeedItems > 0 and ChristmasShopState.SelectedSeedItems)
+            or (cfg and #cfg.SelectedSeedItems > 0 and cfg.SelectedSeedItems)
+            or (enabled["Christmast Seeds Shop"] or {})
+        local bells = (#ChristmasShopState.SelectedBellItems > 0 and ChristmasShopState.SelectedBellItems)
+            or (cfg and #cfg.SelectedBellItems > 0 and cfg.SelectedBellItems)
+            or (enabled["Jingle Bells Shop"] or {})
+        return seeds, bells
+    end
+
+    local function buySelectedOnce()
+        if busy then return end
+        local rem = ReplicatedStorage:FindFirstChild("GameEvents") and ReplicatedStorage.GameEvents:FindFirstChild("BuyEventShopStock", true)
+        local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local cf = getShopCF()
+        if not (rem and hrp and cf) then return end
+
+        local seedList, bellList = getSelectedLists()
+        if #seedList == 0 and #bellList == 0 then return end
+
+        busy = true
+        pcall(function()
+            local old = hrp.CFrame
+            hrp.CFrame = cf * CFrame.new(0, 0, 4)
+            task.wait(WAIT_AFTER_TP)
+
+            for _, itemName in ipairs(seedList) do
+                if not IsAutoBuyChristmasEnabled() then break end
+                local clean = tostring(itemName or ""):gsub("^%s*(.-)%s*$", "%1")
+                if clean ~= "" then
+                    for _, s in ipairs(seedShops) do
+                        pcall(function() rem:FireServer(clean, s) end)
+                        task.wait(WAIT_PER_ITEM)
+                    end
+                    LogBoughtItem(clean, "Christmast Seeds Shop")
+                end
+            end
+
+            for _, itemName in ipairs(bellList) do
+                if not IsAutoBuyChristmasEnabled() then break end
+                local clean = tostring(itemName or ""):gsub("^%s*(.-)%s*$", "%1")
+                if clean ~= "" then
+                    for _, s in ipairs(bellShops) do
+                        pcall(function() rem:FireServer(clean, s) end)
+                        task.wait(WAIT_PER_ITEM)
+                    end
+                    LogBoughtItem(clean, "Jingle Bells Shop")
+                end
+            end
+
+            task.wait(WAIT_BEFORE_RETURN)
+            if hrp and hrp.Parent then
+                hrp.CFrame = old
+            end
+        end)
+        busy = false
+    end
+
+    while ScreenGui and ScreenGui.Parent do
+        if IsAutoBuyChristmasEnabled() and not busy then
+            pcall(buySelectedOnce)
+            task.wait(LOOP_INTERVAL_ON)
+        else
+            task.wait(LOOP_INTERVAL_OFF)
+        end
+    end
+end)
+
+print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + Ancient Arc & AncientTrials + Anti AFK Ready!")
