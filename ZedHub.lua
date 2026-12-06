@@ -68,7 +68,8 @@ getgenv().ZedHubConfig = {
         Active = false,
         SelectedSeedItems = {},
         SelectedBellItems = {},
-        AutoCollectHieroglyphic = false
+        AutoCollectFestive = false,
+        SubmitAllFestive = false
     },
 
     FallMarketBuy = {
@@ -100,7 +101,8 @@ local enabled = {
     ["Christmast Seeds Shop"] = {},
     ["Jingle Bells Shop"] = {},
     ["Auto Buy Christmast Seeds & Jingle Bells"] = false,
-    ["Auto Colection Hieroglyphics Fruit"] = false,
+    ["Auto Colection Festive Fruit"] = false,
+    ["Submit All Festive Fruit"] = false,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
     ["Select Fall Market Cosmetic Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallCrate.Items,
@@ -122,6 +124,7 @@ local ancientTrialsCollectActive = false
 local ancientArcSubmitBusy = false
 local ancientTrialsSubmitBusy = false
 local ancientArcRestartBusy = false
+local festiveSubmitBusy = false
 
 local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
@@ -155,7 +158,8 @@ local ChristmasShopState = {
     Active = false,
     SelectedSeedItems = {},
     SelectedBellItems = {},
-    AutoCollectHieroglyphic = false
+    AutoCollectFestive = false,
+    SubmitAllFestive = false
 }
 
 local ChristmastSeedsShopItems = {
@@ -537,54 +541,59 @@ local function IsAutoBuyChristmasEnabled()
         or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.Active == true)
 end
 
-local function IsAutoCollectHieroglyphicEnabled()
-    return enabled["Auto Colection Hieroglyphics Fruit"] == true
-        or ChristmasShopState.AutoCollectHieroglyphic == true
-        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectHieroglyphic == true)
+local function IsAutoCollectFestiveEnabled()
+    return enabled["Auto Colection Festive Fruit"] == true
+        or ChristmasShopState.AutoCollectFestive == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestive == true)
 end
 
-local function isBadHieroObj(o)
+local function IsSubmitAllFestiveEnabled()
+    return enabled["Submit All Festive Fruit"] == true
+        or ChristmasShopState.SubmitAllFestive == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.SubmitAllFestive == true)
+end
+
+local function isBadFestiveObj(o)
     if not o or o:IsA("GuiObject") or o:IsA("LayerCollector") or o:IsA("UIComponent") then
         return true
     end
     return tostring(o.Name):lower():find("frame", 1, true) ~= nil
 end
 
-local function hasHieroKeyword(v)
+local function hasFestiveKeyword(v)
     if type(v) ~= "string" then return false end
-    local s = v:lower()
-    return s:find("hieroglyph", 1, true) ~= nil or s:find("hiero", 1, true) ~= nil
+    return v:lower():find("festive", 1, true) ~= nil
 end
 
-local function checkHieroglyphicTarget(obj)
-    if isBadHieroObj(obj) or not (obj:IsA("BasePart") or obj:IsA("Model")) or obj:GetAttribute("Favorited") == true then
+local function checkFestiveTarget(obj)
+    if isBadFestiveObj(obj) or not (obj:IsA("BasePart") or obj:IsA("Model")) or obj:GetAttribute("Favorited") == true then
         return false
     end
     local cur = obj
     for _ = 1, 4 do
-        if not cur or cur == workspace or isBadHieroObj(cur) then break end
-        if hasHieroKeyword(cur.Name) then return true end
+        if not cur or cur == workspace or isBadFestiveObj(cur) then break end
+        if hasFestiveKeyword(cur.Name) then return true end
         for k, v in pairs(cur:GetAttributes()) do
-            if hasHieroKeyword(tostring(k)) or hasHieroKeyword(v) then return true end
+            if hasFestiveKeyword(tostring(k)) or hasFestiveKeyword(v) then return true end
         end
         cur = cur.Parent
     end
     for _, d in ipairs(obj:GetDescendants()) do
-        if not isBadHieroObj(d) then
-            if hasHieroKeyword(d.Name) then return true end
+        if not isBadFestiveObj(d) then
+            if hasFestiveKeyword(d.Name) then return true end
             for k, v in pairs(d:GetAttributes()) do
-                if hasHieroKeyword(tostring(k)) or hasHieroKeyword(v) then return true end
+                if hasFestiveKeyword(tostring(k)) or hasFestiveKeyword(v) then return true end
             end
         end
     end
     return false
 end
 
-local function getHieroglyphicTargets()
+local function getFestiveTargets()
     local targets = {}
     local root = workspace:FindFirstChild("Plants_Physical") or workspace
     for _, o in ipairs(root:GetDescendants()) do
-        if checkHieroglyphicTarget(o) then
+        if checkFestiveTarget(o) then
             table.insert(targets, o)
         end
     end
@@ -1091,6 +1100,72 @@ local function FireAncientTrialsSubmit(submitRemote)
     end)
     ancientTrialsSubmitBusy = false
     return ok
+end
+
+local function FindFestiveSubmitRemotes()
+    local found = {}
+    local seen = {}
+    local function addObj(obj)
+        if obj and (obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction")) and not seen[obj] then
+            seen[obj] = true
+            table.insert(found, obj)
+        end
+    end
+
+    pcall(function()
+        local roots = { gameEvents, ReplicatedStorage }
+        for _, root in ipairs(roots) do
+            if root then
+                for _, d in ipairs(root:GetDescendants()) do
+                    if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+                        local full = d:GetFullName():lower()
+                        local n = d.Name:lower()
+                        if (n:find("submit", 1, true) or n:find("turnin", 1, true) or n:find("deliver", 1, true))
+                            and (full:find("festive", 1, true) or full:find("christma", 1, true)
+                                or full:find("xmas", 1, true) or full:find("holiday", 1, true)
+                                or full:find("winter", 1, true) or full:find("event", 1, true)) then
+                            addObj(d)
+                        end
+                    end
+                end
+            end
+        end
+    end)
+
+    return found
+end
+
+local function FireSubmitAllFestive()
+    if festiveSubmitBusy then
+        return false
+    end
+    festiveSubmitBusy = true
+    local fired = false
+
+    pcall(function()
+        if not IsSubmitAllFestiveEnabled() then
+            return
+        end
+
+        local remotes = FindFestiveSubmitRemotes()
+        for _, rem in ipairs(remotes) do
+            if not IsSubmitAllFestiveEnabled() then break end
+            pcall(function()
+                if rem:IsA("RemoteEvent") then
+                    rem:FireServer("All")
+                    rem:FireServer({ Mode = "All", Type = "Festive" })
+                elseif rem:IsA("RemoteFunction") then
+                    rem:InvokeServer("All")
+                    rem:InvokeServer({ Mode = "All", Type = "Festive" })
+                end
+            end)
+            fired = true
+            task.wait(0.08)
+        end
+    end)
+
+    festiveSubmitBusy = false
+    return fired
 end
 
 -- =========================================================================
@@ -1887,11 +1962,22 @@ CreateActionToggle(SecChristmasShop, "Auto Buy Christmast Seeds & Jingle Bells",
     getgenv().ZedHubConfig.ChristmasEventShop.Active = active
     enabled["Auto Buy Christmast Seeds & Jingle Bells"] = active
 end)
-CreateToggle(SecChristmasShop, "Auto Colection Hieroglyphics Fruit", function(state)
+CreateToggle(SecChristmasShop, "Auto Colection Festive Fruit", function(state)
     local active = (state == true)
-    ChristmasShopState.AutoCollectHieroglyphic = active
-    getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectHieroglyphic = active
-    enabled["Auto Colection Hieroglyphics Fruit"] = active
+    ChristmasShopState.AutoCollectFestive = active
+    getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestive = active
+    enabled["Auto Colection Festive Fruit"] = active
+end)
+CreateToggle(SecChristmasShop, "Submit All Festive Fruit", function(state)
+    local active = (state == true)
+    ChristmasShopState.SubmitAllFestive = active
+    getgenv().ZedHubConfig.ChristmasEventShop.SubmitAllFestive = active
+    enabled["Submit All Festive Fruit"] = active
+    if active then
+        task.spawn(function()
+            pcall(FireSubmitAllFestive)
+        end)
+    end
 end)
 
 local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
@@ -2591,19 +2677,19 @@ Fn14("Auto Sell", function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
--- LOOP AUTO COLECTION HIEROGLYPHICS FRUIT (RINGAN, TANPA SCAN BERAT / HOOKMETAMETHOD)
+-- LOOP AUTO COLECTION FESTIVE FRUIT
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
-        if not IsAutoCollectHieroglyphicEnabled() then
+        if not IsAutoCollectFestiveEnabled() then
             task.wait(0.4)
         elseif maxInv() then
             task.wait(1)
         else
             local rem = FindCollectRemote()
             if rem then
-                local targets = getHieroglyphicTargets()
+                local targets = getFestiveTargets()
                 for _, it in ipairs(targets) do
-                    if not IsAutoCollectHieroglyphicEnabled() or not ScreenGui or not ScreenGui.Parent then
+                    if not IsAutoCollectFestiveEnabled() or not ScreenGui or not ScreenGui.Parent then
                         break
                     end
                     pcall(rem.FireServer, rem, {it})
@@ -2611,6 +2697,18 @@ task.spawn(function()
                 end
             end
             task.wait(0.75)
+        end
+    end
+end)
+
+-- LOOP SUBMIT ALL FESTIVE FRUIT
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsSubmitAllFestiveEnabled() then
+            pcall(FireSubmitAllFestive)
+            task.wait(1.5)
+        else
+            task.wait(0.35)
         end
     end
 end)
