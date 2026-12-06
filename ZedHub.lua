@@ -124,6 +124,7 @@ local ancientTrialsCollectActive = false
 local ancientArcSubmitBusy = false
 local ancientTrialsSubmitBusy = false
 local ancientArcRestartBusy = false
+local christmasSubmitAllBusy = false
 
 local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
@@ -140,6 +141,54 @@ end
 local function IsAncientArcRestartActive()
     return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoRestart == true)
         or (enabled["Auto Restart"] == true)
+end
+
+local function IsAutoSubmitAllFestiveFruitActive()
+    return enabled["Auto Submit All Festive Fruit"] == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoSubmitAllFestiveFruit == true)
+end
+
+local function FindChristmasSellInventoryRemote()
+    local found = nil
+    pcall(function()
+        local eventsRoot = gameEvents and gameEvents:FindFirstChild("Events")
+        local xmasEvent = eventsRoot and eventsRoot:FindFirstChild("Christmas2026Event")
+        local direct = xmasEvent and xmasEvent:FindFirstChild("ChristmasSellInventoryRE")
+        if direct and direct:IsA("RemoteEvent") then
+            found = direct
+            return
+        end
+
+        local roots = { xmasEvent, eventsRoot, gameEvents, ReplicatedStorage }
+        for _, root in ipairs(roots) do
+            if root then
+                for _, desc in ipairs(root:GetDescendants()) do
+                    if desc.Name == "ChristmasSellInventoryRE" and desc:IsA("RemoteEvent") then
+                        found = desc
+                        return
+                    end
+                end
+            end
+        end
+    end)
+    return found
+end
+
+local function FireChristmasSellInventoryAll(rem)
+    local targetRem = rem or FindChristmasSellInventoryRemote()
+    if not targetRem or not targetRem:IsA("RemoteEvent") or christmasSubmitAllBusy then
+        return false
+    end
+
+    christmasSubmitAllBusy = true
+    local ok = pcall(function()
+        if not IsAutoSubmitAllFestiveFruitActive() then
+            return
+        end
+        targetRem:FireServer("All")
+    end)
+    christmasSubmitAllBusy = false
+    return ok
 end
 
 local function SetShopFlag(shopKey, fieldKey, state)
@@ -1847,6 +1896,14 @@ CreateToggle(SecChristmasShop, "Auto Submit All Festive Fruit", function(state)
     ChristmasShopState.AutoSubmitAllFestiveFruit = active
     getgenv().ZedHubConfig.ChristmasEventShop.AutoSubmitAllFestiveFruit = active
     enabled["Auto Submit All Festive Fruit"] = active
+    if active then
+        local xmasSellRemote = FindChristmasSellInventoryRemote()
+        if xmasSellRemote then
+            task.spawn(function()
+                pcall(FireChristmasSellInventoryAll, xmasSellRemote)
+            end)
+        end
+    end
 end)
 
 local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
@@ -2526,6 +2583,21 @@ task.spawn(function()
                 pcall(FireAncientTrialsSubmit, trialsRemote)
             end
             task.wait(1.5)
+        else
+            task.wait(0.35)
+        end
+    end
+end)
+
+-- LOOP AUTO SUBMIT ALL FESTIVE FRUIT (TANPA TP, REMOTE EVENT SAJA)
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsAutoSubmitAllFestiveFruitActive() then
+            local xmasSellRemote = FindChristmasSellInventoryRemote()
+            if xmasSellRemote then
+                pcall(FireChristmasSellInventoryAll, xmasSellRemote)
+            end
+            task.wait(1.2)
         else
             task.wait(0.35)
         end
