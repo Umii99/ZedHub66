@@ -182,19 +182,6 @@ local JingleBellsShopItems = {
     "Christmas Sprinkler"
 }
 
-local ChristmasSeedShopAliases = {
-    "ChristmastSeedsShop",
-    "Christmast2026.ChristmastSeedsShop",
-    "Christmas Seeds Shop",
-    "Snowy Seeds Shop"
-}
-
-local JingleBellsShopAliases = {
-    "JingleBellsShop",
-    "Jingle Bells Shop",
-    "Christmas2026.JingleBellsShop"
-}
-
 local ShopEggManualItems = {
     "Common Egg",
     "Uncommon Egg",
@@ -1882,18 +1869,14 @@ end)
 
 local SecChristmasShop = CreateAccordionSection(TabEvent, "Chrismast Seed & Jingle Bells Shop")
 CreateSelectedDropdown(SecChristmasShop, "Christmast Seeds Shop", ChristmastSeedsShopItems, function(selectedItems)
-    local copy = {}
-    for _, v in ipairs(selectedItems or {}) do table.insert(copy, v) end
-    ChristmasShopState.SelectedSeedItems = copy
-    getgenv().ZedHubConfig.ChristmasEventShop.SelectedSeedItems = copy
-    enabled["Christmast Seeds Shop"] = copy
+    ChristmasShopState.SelectedSeedItems = selectedItems
+    getgenv().ZedHubConfig.ChristmasEventShop.SelectedSeedItems = selectedItems
+    enabled["Christmast Seeds Shop"] = selectedItems
 end, nil, nil, true)
 CreateSelectedDropdown(SecChristmasShop, "Jingle Bells Shop", JingleBellsShopItems, function(selectedItems)
-    local copy = {}
-    for _, v in ipairs(selectedItems or {}) do table.insert(copy, v) end
-    ChristmasShopState.SelectedBellItems = copy
-    getgenv().ZedHubConfig.ChristmasEventShop.SelectedBellItems = copy
-    enabled["Jingle Bells Shop"] = copy
+    ChristmasShopState.SelectedBellItems = selectedItems
+    getgenv().ZedHubConfig.ChristmasEventShop.SelectedBellItems = selectedItems
+    enabled["Jingle Bells Shop"] = selectedItems
 end, nil, nil, true)
 CreateActionToggle(SecChristmasShop, "Auto Buy Christmast Seeds & Jingle Bells", function(state)
     local active = (state == true)
@@ -2605,6 +2588,13 @@ Fn14("Auto Sell", function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
+-- AUTO BUY CHRISTMAST SEEDS & JINGLE BELLS (MEKANIK NYUSUL SETELAH LIST ITEM)
+Fn14("Auto Buy Christmast Seeds & Jingle Bells", function()
+    if not IsAutoBuyChristmasEnabled() then
+        return
+    end
+end)
+
 -- LOOP AUTO COLECTION HIEROGLYPHICS FRUIT (RINGAN, TANPA SCAN BERAT / HOOKMETAMETHOD)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
@@ -2898,102 +2888,6 @@ Fn14("Auto Buy All Seeds", function()
     if v_6 then
         gameEvents.BuySeedStock:FireServer("Shop", v_6)
         LogBoughtItem(v_6, "Auto Buy All Seed")
-    end
-end)
-
--- =========================================================================
--- AUTO BUY CHRISTMAST SEEDS & JINGLE BELLS (SELECTED ITEMS + TELEPORT & BALIK)
--- =========================================================================
-local christmasShopBusy = false
-
-local function getChristmasShopCF()
-    local char = LocalPlayer and LocalPlayer.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    local best, dist0 = nil, math.huge
-
-    for _, v in ipairs(workspace:GetDescendants()) do
-        if v:IsA("BasePart") then
-            local n = v:GetFullName():lower()
-            if (n:find("snow", 1, true) or n:find("christma", 1, true) or n:find("jingle", 1, true) or n:find("seed", 1, true))
-                and (n:find("shop", 1, true) or n:find("seed", 1, true) or n:find("stand", 1, true)) then
-                local d = hrp and (v.Position - hrp.Position).Magnitude or 0
-                if d < dist0 then
-                    dist0, best = d, v.CFrame
-                end
-            end
-        end
-    end
-
-    return best
-end
-
-local function buySelectedChristmasOnce()
-    if christmasShopBusy then return end
-
-    local seedList = (#ChristmasShopState.SelectedSeedItems > 0)
-        and ChristmasShopState.SelectedSeedItems
-        or (enabled["Christmast Seeds Shop"] or {})
-    local bellList = (#ChristmasShopState.SelectedBellItems > 0)
-        and ChristmasShopState.SelectedBellItems
-        or (enabled["Jingle Bells Shop"] or {})
-
-    if #seedList == 0 and #bellList == 0 then
-        return
-    end
-
-    local rem = (gameEvents and gameEvents:FindFirstChild("BuyEventShopStock", true))
-        or (ReplicatedStorage:FindFirstChild("GameEvents") and ReplicatedStorage.GameEvents:FindFirstChild("BuyEventShopStock", true))
-    local char = LocalPlayer and LocalPlayer.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    local cf = getChristmasShopCF()
-    if not (rem and hrp and cf) then return end
-
-    christmasShopBusy = true
-    pcall(function()
-        local oldCF = hrp.CFrame
-        hrp.CFrame = cf * CFrame.new(0, 0, 4)
-        task.wait(0.2)
-
-        for _, seedTarget in ipairs(seedList) do
-            if not IsAutoBuyChristmasEnabled() then break end
-            local cleanSeed = tostring(seedTarget or ""):gsub("^%s*(.-)%s*$", "%1")
-            if cleanSeed ~= "" then
-                for _, s in ipairs(ChristmasSeedShopAliases) do
-                    pcall(function() rem:FireServer(cleanSeed, s) end)
-                    task.wait(0.07)
-                end
-                LogBoughtItem(cleanSeed, "Christmast Seeds Shop")
-            end
-        end
-
-        for _, bellTarget in ipairs(bellList) do
-            if not IsAutoBuyChristmasEnabled() then break end
-            local cleanBell = tostring(bellTarget or ""):gsub("^%s*(.-)%s*$", "%1")
-            if cleanBell ~= "" then
-                for _, s in ipairs(JingleBellsShopAliases) do
-                    pcall(function() rem:FireServer(cleanBell, s) end)
-                    task.wait(0.07)
-                end
-                LogBoughtItem(cleanBell, "Jingle Bells Shop")
-            end
-        end
-
-        task.wait(0.15)
-        if hrp and hrp.Parent then
-            hrp.CFrame = oldCF
-        end
-    end)
-    christmasShopBusy = false
-end
-
-task.spawn(function()
-    while ScreenGui and ScreenGui.Parent do
-        if IsAutoBuyChristmasEnabled() and not christmasShopBusy then
-            pcall(buySelectedChristmasOnce)
-            task.wait(1.2)
-        else
-            task.wait(0.3)
-        end
     end
 end)
 
