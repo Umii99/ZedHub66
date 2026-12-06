@@ -182,18 +182,8 @@ local JingleBellsShopItems = {
     "Christmas Sprinkler"
 }
 
-local ChristmasSeedShopAliases = {
-    "ChristmastSeedsShop",
-    "Christmast2026.ChristmastSeedsShop",
-    "Christmas Seeds Shop",
-    "Snowy Seeds Shop"
-}
-
-local JingleBellsShopAliases = {
-    "JingleBellsShop",
-    "Jingle Bells Shop",
-    "Christmas2026.JingleBellsShop"
-}
+local seedShops = {"ChristmastSeedsShop", "Christmast2026.ChristmastSeedsShop", "Christmas Seeds Shop", "Snowy Seeds Shop"}
+local bellShops = {"JingleBellsShop", "Jingle Bells Shop", "Christmas2026.JingleBellsShop"}
 
 local ShopEggManualItems = {
     "Common Egg",
@@ -3255,114 +3245,110 @@ task.spawn(function()
 end)
 
 -- =========================================================================
--- MEKANIK AUTO BUY CHRISTMAST SEEDS & JINGLE BELLS (DITARUH DI PALING BAWAH)
+-- MEKANIK AUTO BUY CHRISTMAST SEEDS & JINGLE BELLS (DARI SKRIP UJI COBA TERUJI)
 -- =========================================================================
-task.spawn(function()
-    pcall(function()
-        local christmasBusy = false
-        local cachedChristmasCF = nil
-        local lastChristmasScan = 0
+task.defer(function()
+    local busy = false
+    local cachedShopCF = nil
+    local lastScanClock = 0
 
-        local function getChristmasShopCF()
-            if cachedChristmasCF and (os.clock() - lastChristmasScan) < 8 then
-                return cachedChristmasCF
+    local function getShopCF()
+        if cachedShopCF and (os.clock() - lastScanClock) < 5 then
+            return cachedShopCF
+        end
+        lastScanClock = os.clock()
+
+        local ok, best = pcall(function()
+            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            local found, dist0 = nil, math.huge
+            for _, v in ipairs(workspace:GetDescendants()) do
+                if v:IsA("BasePart") then
+                    local n = v:GetFullName():lower()
+                    if (n:find("snow", 1, true) or n:find("christma", 1, true) or n:find("jingle", 1, true) or n:find("seed", 1, true))
+                        and (n:find("shop", 1, true) or n:find("seed", 1, true) or n:find("stand", 1, true)) then
+                        local d = hrp and (v.Position - hrp.Position).Magnitude or 0
+                        if d < dist0 then
+                            dist0, found = d, v.CFrame
+                        end
+                    end
+                end
             end
-            lastChristmasScan = os.clock()
+            return found
+        end)
 
-            local ok, bestCF = pcall(function()
-                local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-                local best, dist0 = nil, math.huge
-                for _, v in ipairs(workspace:GetDescendants()) do
-                    if v:IsA("BasePart") then
-                        local n = v:GetFullName():lower()
-                        if (n:find("snow", 1, true) or n:find("christma", 1, true) or n:find("jingle", 1, true) or n:find("seed", 1, true))
-                            and (n:find("shop", 1, true) or n:find("seed", 1, true) or n:find("stand", 1, true)) then
-                            local d = hrp and (v.Position - hrp.Position).Magnitude or 0
-                            if d < dist0 then
-                                dist0, best = d, v.CFrame
-                            end
-                        end
+        if ok and best then
+            cachedShopCF = best
+        end
+        return cachedShopCF
+    end
+
+    local function getSelectedLists()
+        local cfg = getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop
+        local seeds = (#ChristmasShopState.SelectedSeedItems > 0 and ChristmasShopState.SelectedSeedItems)
+            or (cfg and #cfg.SelectedSeedItems > 0 and cfg.SelectedSeedItems)
+            or (enabled["Christmast Seeds Shop"] or {})
+        local bells = (#ChristmasShopState.SelectedBellItems > 0 and ChristmasShopState.SelectedBellItems)
+            or (cfg and #cfg.SelectedBellItems > 0 and cfg.SelectedBellItems)
+            or (enabled["Jingle Bells Shop"] or {})
+        return seeds, bells
+    end
+
+    local function buySelectedOnce()
+        if busy then return end
+        local rem = ReplicatedStorage:FindFirstChild("GameEvents") and ReplicatedStorage.GameEvents:FindFirstChild("BuyEventShopStock", true)
+        local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local cf = getShopCF()
+        if not (rem and hrp and cf) then return end
+
+        local seedList, bellList = getSelectedLists()
+        if #seedList == 0 and #bellList == 0 then return end
+
+        busy = true
+        pcall(function()
+            local old = hrp.CFrame
+            hrp.CFrame = cf * CFrame.new(0, 0, 4)
+            task.wait(0.2)
+
+            for _, itemName in ipairs(seedList) do
+                if not IsAutoBuyChristmasEnabled() then break end
+                local clean = tostring(itemName or ""):gsub("^%s*(.-)%s*$", "%1")
+                if clean ~= "" then
+                    for _, s in ipairs(seedShops) do
+                        pcall(function() rem:FireServer(clean, s) end)
+                        task.wait(0.07)
                     end
+                    LogBoughtItem(clean, "Christmast Seeds Shop")
                 end
-                return best
-            end)
-
-            if ok and bestCF then
-                cachedChristmasCF = bestCF
             end
-            return cachedChristmasCF
-        end
 
-        local function getSelectedChristmasLists()
-            local cfg = getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop
-            local seeds = (#ChristmasShopState.SelectedSeedItems > 0 and ChristmasShopState.SelectedSeedItems)
-                or (cfg and #cfg.SelectedSeedItems > 0 and cfg.SelectedSeedItems)
-                or (enabled["Christmast Seeds Shop"] or {})
-            local bells = (#ChristmasShopState.SelectedBellItems > 0 and ChristmasShopState.SelectedBellItems)
-                or (cfg and #cfg.SelectedBellItems > 0 and cfg.SelectedBellItems)
-                or (enabled["Jingle Bells Shop"] or {})
-            return seeds, bells
-        end
-
-        while ScreenGui and ScreenGui.Parent and task.wait(0.8) do
-            pcall(function()
-                if not IsAutoBuyChristmasEnabled() or christmasBusy then
-                    return
-                end
-
-                local seedList, bellList = getSelectedChristmasLists()
-                if #seedList == 0 and #bellList == 0 then
-                    return
-                end
-
-                local rem = gameEvents:FindFirstChild("BuyEventShopStock", true)
-                local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-                local cf = getChristmasShopCF()
-                if not (rem and hrp and cf) then
-                    return
-                end
-
-                christmasBusy = true
-                local oldCF = hrp.CFrame
-                hrp.CFrame = cf * CFrame.new(0, 0, 4)
-                task.wait(0.2)
-
-                for _, itemName in ipairs(seedList) do
-                    if not IsAutoBuyChristmasEnabled() then break end
-                    local cleanName = tostring(itemName or ""):gsub("^%s*(.-)%s*$", "%1")
-                    if cleanName ~= "" then
-                        for _, s in ipairs(ChristmasSeedShopAliases) do
-                            pcall(function()
-                                rem:FireServer(cleanName, s)
-                            end)
-                            task.wait(0.07)
-                        end
-                        LogBoughtItem(cleanName, "Christmast Seeds Shop")
+            for _, itemName in ipairs(bellList) do
+                if not IsAutoBuyChristmasEnabled() then break end
+                local clean = tostring(itemName or ""):gsub("^%s*(.-)%s*$", "%1")
+                if clean ~= "" then
+                    for _, s in ipairs(bellShops) do
+                        pcall(function() rem:FireServer(clean, s) end)
+                        task.wait(0.07)
                     end
+                    LogBoughtItem(clean, "Jingle Bells Shop")
                 end
+            end
 
-                for _, itemName in ipairs(bellList) do
-                    if not IsAutoBuyChristmasEnabled() then break end
-                    local cleanName = tostring(itemName or ""):gsub("^%s*(.-)%s*$", "%1")
-                    if cleanName ~= "" then
-                        for _, s in ipairs(JingleBellsShopAliases) do
-                            pcall(function()
-                                rem:FireServer(cleanName, s)
-                            end)
-                            task.wait(0.07)
-                        end
-                        LogBoughtItem(cleanName, "Jingle Bells Shop")
-                    end
-                end
+            task.wait(0.15)
+            if hrp and hrp.Parent then
+                hrp.CFrame = old
+            end
+        end)
+        busy = false
+    end
 
-                task.wait(0.15)
-                if hrp and hrp.Parent then
-                    hrp.CFrame = oldCF
-                end
-                christmasBusy = false
-            end)
+    while ScreenGui and ScreenGui.Parent do
+        if IsAutoBuyChristmasEnabled() and not busy then
+            pcall(buySelectedOnce)
+            task.wait(0.7)
+        else
+            task.wait(0.25)
         end
-    end)
+    end
 end)
 
 print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + Ancient Arc & AncientTrials + Anti AFK Ready!")
