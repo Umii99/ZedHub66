@@ -3245,12 +3245,18 @@ task.spawn(function()
 end)
 
 -- =========================================================================
--- MEKANIK AUTO BUY CHRISTMAST SEEDS & JINGLE BELLS (DARI SKRIP UJI COBA TERUJI)
+-- MEKANIK AUTO BUY CHRISTMAST SEEDS & JINGLE BELLS (JEDA SEDANG)
 -- =========================================================================
 task.defer(function()
     local busy = false
     local cachedShopCF = nil
     local lastScanClock = 0
+
+    local WAIT_AFTER_TP = 0.45
+    local WAIT_PER_ITEM = 0.15
+    local WAIT_BEFORE_RETURN = 0.35
+    local LOOP_INTERVAL_ON = 1.2
+    local LOOP_INTERVAL_OFF = 0.35
 
     local function getShopCF()
         if cachedShopCF and (os.clock() - lastScanClock) < 5 then
@@ -3307,7 +3313,7 @@ task.defer(function()
         pcall(function()
             local old = hrp.CFrame
             hrp.CFrame = cf * CFrame.new(0, 0, 4)
-            task.wait(0.2)
+            task.wait(WAIT_AFTER_TP)
 
             for _, itemName in ipairs(seedList) do
                 if not IsAutoBuyChristmasEnabled() then break end
@@ -3315,7 +3321,7 @@ task.defer(function()
                 if clean ~= "" then
                     for _, s in ipairs(seedShops) do
                         pcall(function() rem:FireServer(clean, s) end)
-                        task.wait(0.07)
+                        task.wait(WAIT_PER_ITEM)
                     end
                     LogBoughtItem(clean, "Christmast Seeds Shop")
                 end
@@ -3327,13 +3333,13 @@ task.defer(function()
                 if clean ~= "" then
                     for _, s in ipairs(bellShops) do
                         pcall(function() rem:FireServer(clean, s) end)
-                        task.wait(0.07)
+                        task.wait(WAIT_PER_ITEM)
                     end
                     LogBoughtItem(clean, "Jingle Bells Shop")
                 end
             end
 
-            task.wait(0.15)
+            task.wait(WAIT_BEFORE_RETURN)
             if hrp and hrp.Parent then
                 hrp.CFrame = old
             end
@@ -3344,9 +3350,9 @@ task.defer(function()
     while ScreenGui and ScreenGui.Parent do
         if IsAutoBuyChristmasEnabled() and not busy then
             pcall(buySelectedOnce)
-            task.wait(0.7)
+            task.wait(LOOP_INTERVAL_ON)
         else
-            task.wait(0.25)
+            task.wait(LOOP_INTERVAL_OFF)
         end
     end
 end)
