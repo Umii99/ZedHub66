@@ -9,13 +9,10 @@ local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local HttpService = game:GetService("HttpService")
 
-local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
-local PlayerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
-if not PlayerGui then
-    return
-end
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-local gameEvents = ReplicatedStorage:FindFirstChild("GameEvents") or ReplicatedStorage:WaitForChild("GameEvents", 5) or ReplicatedStorage
+local gameEvents = ReplicatedStorage:WaitForChild("GameEvents", 5) or ReplicatedStorage
 local shop = rawget(getgenv(), "shop") or {}
 local managers2 = rawget(getgenv(), "managers2") or {}
 local fn15 = rawget(getgenv(), "fn15") or function() return false end
@@ -146,11 +143,6 @@ local function IsAncientArcRestartActive()
         or (enabled["Auto Restart"] == true)
 end
 
-local function IsAutoCollectFestiveFruitActive()
-    return enabled["Auto Colection Festive Fruit"] == true
-        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestiveFruit == true)
-end
-
 local function IsAutoSubmitAllFestiveFruitActive()
     return enabled["Auto Submit All Festive Fruit"] == true
         or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoSubmitAllFestiveFruit == true)
@@ -258,7 +250,849 @@ local ShopEggManualItems = {
 local popupRainbowGradients = {}
 
 -- =========================================================================
--- UI INITIALIZATION (DIBUAT PALING AWAL AGAR SELALU MUNCUL)
+-- HELPER & SCANNER (FILTER KHUSUS SEED / EGG / GEAR)
+-- =========================================================================
+local function StipFlavourText(arg)
+    if arg and arg ~= "" then
+        return arg:gsub("%b[]", ""):gsub("^%s*(.-)%s*$", "%1")
+    end
+    return nil
+end
+
+local function StripRichText(str)
+    local s = tostring(str or "")
+    s = s:gsub("<[^>]->", "")
+    s = s:gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"):gsub("&quot;", '"')
+    return s:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
+end
+
+local function ExtractTraitFromText(rawText)
+    local plain = StripRichText(rawText)
+    if plain == "" then return nil end
+
+    local traitMatch = plain:match("[Ll]ooking%s+for%s+([A-Za-z0-9%s%-]+)%s+[Pp]lants?")
+    if traitMatch and traitMatch ~= "" then
+        return traitMatch:gsub("^%s*(.-)%s*$", "%1")
+    end
+
+    if not plain:find("/") and not plain:match("^%d+:%d+$") and #plain <= 30 then
+        return plain
+    end
+
+    return nil
+end
+
+local function CanonicalItemKey(str)
+    local s = tostring(str or ""):lower()
+    s = s:gsub("%b[]", "")
+    s = s:gsub("[^%w%s]", " ")
+    s = s:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
+    return s:gsub("%s+", "")
+end
+
+local function StripSuffixKey(str)
+    local k = CanonicalItemKey(str)
+    k = k:gsub("seed$", "")
+    return k
+end
+
+local function MatchesShopCategory(clean, scanMode, objNameLower, parentNameLower)
+    local lower = tostring(clean or ""):lower()
+    local combined = lower .. " " .. tostring(objNameLower or "") .. " " .. tostring(parentNameLower or "")
+
+    if lower:find("!", 1, true) or lower:find("?", 1, true) or lower:find("%", 1, true)
+        or lower:find("+", 1, true) or lower:find("=", 1, true) or lower:find(":", 1, true)
+        or #clean > 36 then
+        return false
+    end
+
+    if scanMode == "seed" then
+        if lower:find("%f[%a]egg%f[%A]") or lower:find("%f[%a]pet%f[%A]")
+            or lower:find("%f[%a]sprinkler%f[%A]") or lower:find("%f[%a]trowel%f[%A]")
+            or lower:find("%f[%a]shovel%f[%A]") or lower:find("%f[%a]watering%f[%A]")
+            or lower:find("%f[%a]radar%f[%A]") or lower:find("%f[%a]gear%f[%A]") then
+            return false
+        end
+        if lower:find("seed", 1, true) or combined:find("seed", 1, true)
+            or objNameLower:find("seed", 1, true) or parentNameLower:find("seed", 1, true) then
+            return true
+        end
+        if clean:match("^[A-Za-z][A-Za-z%s'%-%&]+$") and not lower:find("shop", 1, true) then
+            return true
+        end
+        return false
+
+    elseif scanMode == "egg" then
+        if lower:find("%f[%a]seed%f[%A]") or lower:find("%f[%a]sprinkler%f[%A]")
+            or lower:find("%f[%a]trowel%f[%A]") or lower:find("%f[%a]shovel%f[%A]")
+            or lower:find("%f[%a]gear%f[%A]") then
+            return false
+        end
+        if lower:find("egg", 1, true) or combined:find("egg", 1, true)
+            or objNameLower:find("egg", 1, true) or parentNameLower:find("egg", 1, true) then
+            return true
+        end
+        if clean:match("^[A-Za-z][A-Za-z0-9%s'%-%&]+$") and not lower:find("shop", 1, true) then
+            return true
+        end
+        return false
+
+    elseif scanMode == "gear" then
+        if lower:find("%f[%a]seed%f[%A]") or lower:find("%f[%a]egg%f[%A]") then
+            return false
+        end
+        local gearKeywords = {
+            "gear", "sprinkler", "trowel", "shovel", "can", "wand", "radar",
+            "crate", "totem", "magnifier", "recall", "harvest", "staff", "net",
+            "trampoline", "pad", "marker", "tool", "kit", "coil", "fountain", "lamp",
+            "lead", "toy"
+        }
+        for _, kw in ipairs(gearKeywords) do
+            if lower:find("%f[%a]" .. kw .. "%f[%A]") or combined:find(kw, 1, true) then
+                return true
+            end
+        end
+        if clean:match("^[A-Za-z][A-Za-z%s'%-%&]+$") and not lower:find("shop", 1, true) then
+            return true
+        end
+        return false
+    end
+
+    return true
+end
+
+local function IsBlockedShopLabel(clean, isAnubisScan, isSeedScan)
+    local lower = tostring(clean or ""):lower()
+    if clean == "" or #clean < 3 then
+        return true
+    end
+
+    if lower:find("odds", 1, true) or lower:find("chance", 1, true) or lower:find("%", 1, true)
+        or clean:match("^%d+%.?%d*%s*%%$") or lower:match("^1%s*in%s*%d+$") then
+        return true
+    end
+
+    if isSeedScan and (
+        lower == "new deal in" or lower == "best deal" or lower == "new deal" or lower == "deal"
+        or lower:find("new deal in", 1, true) or lower:find("best deal", 1, true)
+        or lower:find("new deal", 1, true) or lower:find("deal", 1, true)
+    ) then
+        return true
+    end
+
+    local blockedWords = {
+        "frame", "frames", "itemframe", "item frame",
+        "daily reward", "free reward", "claim reward", "claim",
+        "reward", "rewards", "ad reward", "infiniti", "infinity",
+        "name watch", "watch", "odds", "chance",
+        "gift", "gifts", "limited", "limited!",
+        "to unlock...", "to unlock", "unlock", "locked",
+        "new", "sold out", "out of stock", "no stock",
+        "buy", "purchase", "equip", "equipped",
+        "common", "uncommon", "rare", "epic",
+        "legendary", "mythical", "mythic", "divine",
+        "prismatic", "transcendent", "secret"
+    }
+
+    for _, word in ipairs(blockedWords) do
+        if lower == word or lower:find(word, 1, true) then
+            return true
+        end
+    end
+
+    if lower:find("stock", 1, true) or lower:find("...", 1, true)
+        or lower:find("padding", 1, true) or lower:find("uipadding", 1, true) or lower:find("uilistlayout", 1, true)
+        or lower:find("uigridlayout", 1, true) or lower:find("uistroke", 1, true) or lower:find("uicorner", 1, true)
+        or lower:find("uiscale", 1, true) or lower:find("layout", 1, true) or lower:find("grid", 1, true)
+        or lower:find("stroke", 1, true) or lower:find("corner", 1, true) or lower:find("scale", 1, true)
+        or lower:find("scrolling", 1, true) or lower:find("template", 1, true) or lower:find("sample", 1, true)
+        or lower:find("clone", 1, true) or lower:find("robux", 1, true) or lower:find("timer", 1, true)
+        or lower:find("restock", 1, true) or lower:find("sheckle", 1, true) or lower:find("warning", 1, true)
+        or lower:find("alert", 1, true) or lower:find("container", 1, true) or lower:find("holder", 1, true)
+        or lower:find("divider", 1, true)
+        or (not isAnubisScan and lower:find("coin", 1, true))
+        or (lower:find("shop", 1, true) and #clean <= 14) then
+        return true
+    end
+
+    if clean:match("^[%$%d%,%.%s]+$") or clean:match("^[xX]%d+$") or clean:match("^[xX]%d+%s+.*$") then
+        return true
+    end
+
+    return false
+end
+
+local function GetShopScrollingFrame(guiName)
+    local targetStr = tostring(guiName or "")
+    local targetCompact = targetStr:lower():gsub("[%s_%-]+", "")
+
+    local targetGui = PlayerGui:FindFirstChild(targetStr)
+    if not targetGui then
+        for _, gui in ipairs(PlayerGui:GetChildren()) do
+            if gui:IsA("ScreenGui") then
+                local gCompact = gui.Name:lower():gsub("[%s_%-]+", "")
+                if targetCompact ~= "" and gCompact:find(targetCompact, 1, true) then
+                    targetGui = gui
+                    break
+                end
+            end
+        end
+    end
+
+    if targetGui then
+        local directFrame = targetGui:FindFirstChild("Frame")
+        if directFrame then
+            local directScroll = directFrame:FindFirstChild("ScrollingFrame")
+            if directScroll and directScroll:IsA("ScrollingFrame") then
+                return targetGui, directScroll
+            end
+        end
+
+        for _, obj in ipairs(targetGui:GetDescendants()) do
+            if obj:IsA("ScrollingFrame") then
+                return targetGui, obj
+            end
+        end
+    end
+
+    return targetGui, nil
+end
+
+local function GetExactScrollingFrame(guiName)
+    local gui = PlayerGui:FindFirstChild(guiName)
+    if gui then
+        local frame = gui:FindFirstChild("Frame")
+        if frame then
+            local scroll = frame:FindFirstChild("ScrollingFrame")
+            if scroll and scroll:IsA("ScrollingFrame") then
+                return scroll
+            end
+        end
+        for _, desc in ipairs(gui:GetDescendants()) do
+            if desc:IsA("ScrollingFrame") then
+                return desc
+            end
+        end
+    end
+    local _, fallbackScroll = GetShopScrollingFrame(guiName)
+    return fallbackScroll
+end
+
+local function ScanShopItems(uiFrameName, fallbackItems, scanMode)
+    local result = {}
+    local seen = {}
+    local targetStr = tostring(uiFrameName or "")
+    local targetLower = targetStr:lower()
+    local targetCompact = targetLower:gsub("[%s_%-]+", "")
+    local isAnubisScan = targetLower:find("anubis", 1, true) ~= nil
+    local isSeedScan = (scanMode == "seed") or (targetCompact:find("seedshop", 1, true) ~= nil)
+
+    local function addItem(name, objNameLower, parentNameLower)
+        if type(name) ~= "string" then return end
+        local clean = StipFlavourText(name) or name
+        clean = clean:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
+
+        if scanMode == "egg" and fallbackItems and table.find(fallbackItems, name) then
+            local key = CanonicalItemKey(clean)
+            if key ~= "" and not seen[key] then
+                seen[key] = true
+                table.insert(result, clean)
+            end
+            return
+        end
+
+        if IsBlockedShopLabel(clean, isAnubisScan, isSeedScan) then
+            return
+        end
+
+        if scanMode and not MatchesShopCategory(clean, scanMode, objNameLower, parentNameLower) then
+            return
+        end
+
+        local key = CanonicalItemKey(clean)
+        if key ~= "" and not seen[key] then
+            seen[key] = true
+            table.insert(result, clean)
+        end
+    end
+
+    pcall(function()
+        local candidateGuis = {}
+        local exactGui = PlayerGui:FindFirstChild(targetStr)
+        if exactGui then
+            table.insert(candidateGuis, exactGui)
+        end
+
+        for _, gui in ipairs(PlayerGui:GetChildren()) do
+            if gui:IsA("ScreenGui") and not table.find(candidateGuis, gui) then
+                local gName = gui.Name:lower()
+                local gCompact = gName:gsub("[%s_%-]+", "")
+                if gName:find(targetLower, 1, true)
+                    or (targetCompact ~= "" and gCompact:find(targetCompact, 1, true))
+                    or (isAnubisScan and (gName:find("anubis", 1, true) or gName:find("event", 1, true))) then
+                    table.insert(candidateGuis, gui)
+                end
+            end
+        end
+
+        for _, targetGui in ipairs(candidateGuis) do
+            for _, obj in ipairs(targetGui:GetDescendants()) do
+                if obj:IsA("GuiObject") and not obj:IsA("UIComponent") then
+                    local dName = obj.Name:lower()
+                    local pName = (obj.Parent and obj.Parent.Name:lower()) or ""
+
+                    local attrName = obj:GetAttribute("ItemName") or obj:GetAttribute("SeedName") or obj:GetAttribute("Item") or obj:GetAttribute("Name")
+                    if type(attrName) == "string" and attrName ~= "" then
+                        addItem(attrName, dName, pName)
+                    end
+
+                    if obj:IsA("TextLabel") then
+                        if obj.Text ~= "" and obj.TextTransparency < 0.9 then
+                            if not dName:find("price", 1, true) and not dName:find("cost", 1, true)
+                                and not dName:find("stock", 1, true) and not dName:find("qty", 1, true)
+                                and not dName:find("amount", 1, true) and not dName:find("unlock", 1, true) then
+                                addItem(obj.Text, dName, pName)
+                            end
+                        end
+                    elseif obj:IsA("TextButton") then
+                        if obj.Text ~= "" and obj.TextTransparency < 0.9 then
+                            if scanMode == "egg" then
+                                if not dName:find("price", 1, true) and not dName:find("cost", 1, true)
+                                    and not dName:find("stock", 1, true) and not dName:find("qty", 1, true)
+                                    and not dName:find("amount", 1, true) and not dName:find("unlock", 1, true) then
+                                    addItem(obj.Text, dName, pName)
+                                end
+                            elseif dName:find("name", 1, true) or dName:find("title", 1, true) or dName:find("item", 1, true) then
+                                addItem(obj.Text, dName, pName)
+                            end
+                        end
+                    end
+
+                    if obj.Parent and obj.Parent:IsA("ScrollingFrame") then
+                        addItem(obj.Name, dName, pName)
+                    end
+                end
+            end
+        end
+    end)
+
+    for _, itemName in ipairs(fallbackItems or {}) do
+        addItem(itemName, "", "")
+    end
+
+    return result
+end
+
+local function IsAutoBuyChristmasEnabled()
+    return enabled["Auto Buy Christmast Seeds & Jingle Bells"] == true
+        or ChristmasShopState.Active == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.Active == true)
+end
+
+local scannedFruits = {}
+local scannedMutations = {}
+local scannedVariants = {"Normal", "Silver", "Gold", "Rainbow"}
+
+local function RefreshPreventScan()
+    table.clear(scannedFruits)
+
+    pcall(function()
+        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+            if obj:IsA("ModuleScript") and (obj.Name:find("Crop") or obj.Name:find("Fruit")) then
+                local success, data = pcall(require, obj)
+                if success and type(data) == "table" then
+                    for key, _ in pairs(data) do
+                        if type(key) == "string" and not key:find("Frame") and not key:find("UI") and #key > 2 then
+                            if not table.find(scannedFruits, key) then
+                                table.insert(scannedFruits, key)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+
+    pcall(function()
+        local backpack = LocalPlayer:FindFirstChild("Backpack")
+        if backpack then
+            for _, tool in ipairs(backpack:GetChildren()) do
+                if tool:IsA("Tool") then
+                    local cleanName = StipFlavourText(tool.Name) or tool.Name
+                    if not table.find(scannedFruits, cleanName) then
+                        table.insert(scannedFruits, cleanName)
+                    end
+                end
+            end
+        end
+    end)
+
+    if #scannedFruits == 0 then
+        scannedFruits = {
+            "Golden Peach", "Meyer Lemon", "Carnival Pumpkin", "Kniphofia", "Turnip",
+            "Parsley", "Aurum Spire", "Alien Apple", "Elder Strawberry", "Crimson Thorn",
+            "Octobloom", "Zinkle", "Dragon Fruit", "Ember Lily", "Sugar Apple", "Burning Bud",
+            "Giant Pinecone", "Romanesco", "Carrot", "Strawberry", "Blueberry", "Tomato",
+            "Watermelon", "Pumpkin", "Apple", "Grape", "Cactus"
+        }
+    end
+
+    scannedMutations = {
+        "Gigantic", "Golden", "Rainbow", "Shocked", "Frozen", "Glossy",
+        "Wet", "Chilled", "Sandy", "Pollinated", "Bloodlit", "Eclipsed", "Aurora", "Celestial", "Dawnbound"
+    }
+end
+
+RefreshPreventScan()
+
+local function ShouldPreventItem(tool)
+    if not enabled["Enable Prevent Mode"] then return false end
+
+    local rawName = tool.Name
+    local cleanName = StipFlavourText(rawName) or rawName
+
+    local preventFruits = enabled["Prevent Sell Fruits"] or {}
+    local preventMutations = enabled["Prevent Sell Mutation"] or {}
+    local preventVariants = enabled["Prevent Sell Variant"] or {}
+
+    for _, fName in ipairs(preventFruits) do
+        if cleanName:lower() == fName:lower() or rawName:lower():find(fName:lower()) then
+            return true
+        end
+    end
+
+    local mut = tool:GetAttribute("Mutation") or tool:GetAttribute("m")
+    if mut and table.find(preventMutations, tostring(mut)) then
+        return true
+    end
+    for _, mName in ipairs(preventMutations) do
+        if rawName:lower():find("%[" .. mName:lower() .. "%]") then
+            return true
+        end
+    end
+
+    local var = tool:GetAttribute("Variant") or tool:GetAttribute("v")
+    if var and table.find(preventVariants, tostring(var)) then
+        return true
+    end
+
+    return false
+end
+
+-- =========================================================================
+-- FUNGSI SELL, COLLECT, SUBMIT & TOOL (MEKANIK TERUJI)
+-- =========================================================================
+local sellFunction = {}
+local tbl6 = {
+    Sell = function()
+        pcall(function()
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                local oldCFrame = char.HumanoidRootPart.CFrame
+                char.HumanoidRootPart.CFrame = CFrame.new(36.5854721, 2.76619363, 0.426784277, 0, 0, -1, 0, 1, 0, 1, 0, 0)
+                task.wait(0.2)
+
+                if gameEvents:FindFirstChild("Sell_Item") then
+                    gameEvents.Sell_Item:FireServer()
+                elseif gameEvents:FindFirstChild("SellFruit") then
+                    gameEvents.SellFruit:FireServer()
+                elseif gameEvents:FindFirstChild("Sell_Crop") then
+                    gameEvents.Sell_Crop:FireServer()
+                end
+
+                task.wait(0.2)
+                char.HumanoidRootPart.CFrame = oldCFrame
+            end
+        end)
+    end,
+
+    CallSell = function(arg)
+        if not enabled["Auto Sell"] then return end
+
+        local backpack = LocalPlayer:FindFirstChild("Backpack")
+        if not backpack then return end
+
+        local itemsToSellCount = 0
+
+        for _, child in ipairs(backpack:GetChildren()) do
+            if child:IsA("Tool") then
+                local name = child.Name:lower()
+                local isSafeItem = not (name:find("trowel") or name:find("shovel") or name:find("can") or
+                                       name:find("sprinkler") or name:find("wand") or name:find("egg") or
+                                       name:find("seed") or name:find("pet") or name:find("basket") or name:find("jar"))
+
+                local isFruitAttribute = (child:GetAttribute("b") == "j") or not child:GetAttribute("d")
+
+                if isSafeItem and isFruitAttribute then
+                    if not ShouldPreventItem(child) then
+                        itemsToSellCount = itemsToSellCount + 1
+                    end
+                end
+            end
+        end
+
+        if itemsToSellCount > 0 then
+            tbl6.Sell()
+        end
+    end,
+}
+sellFunction = tbl6
+
+local tf = nil
+local function maxInv()
+    if not tf and type(ToolFunction) == "table" and type(ToolFunction.IsMaxInventory) == "function" then tf = ToolFunction end
+    if not tf and type(getnilinstances) == "function" then
+        for _, x in ipairs(getnilinstances()) do
+            if x:IsA("ModuleScript") and x.Name:lower():find("toolfunction", 1, true) then
+                local ok, r = pcall(require, x)
+                if ok and type(r) == "table" and type(r.IsMaxInventory) == "function" then tf = r break end
+            end
+        end
+    end
+    return tf and select(2, pcall(tf.IsMaxInventory)) == true
+end
+
+local toolFunction = {
+    IsMaxInventory = function()
+        if maxInv() then return true end
+        local maxed = false
+        pcall(function()
+            local backpack = LocalPlayer:FindFirstChild("Backpack")
+            local character = LocalPlayer.Character
+            local count = 0
+            if backpack then count = count + #backpack:GetChildren() end
+            if character then
+                for _, v in ipairs(character:GetChildren()) do
+                    if v:IsA("Tool") then count = count + 1 end
+                end
+            end
+            if count >= 20 then maxed = true end
+        end)
+        return maxed
+    end
+}
+
+local m = {
+    fruit = {"blueberry", "coconut", "mango", "dragon fruit", "strawberry", "apple", "banana", "pear", "peach", "plum", "cherry", "pineapple", "watermelon", "grape", "sugar apple", "fig", "papaya", "avocado", "kiwi", "melon"},
+    woody = {"coconut", "mango", "apple", "pear", "peach", "plum", "cherry", "avocado", "fig", "papaya", "olive", "banana", "oak", "birch", "pine", "spruce", "cedar", "maple", "willow"},
+    tropical = {"coconut", "banana", "mango", "pineapple", "papaya", "guava", "dragon fruit", "passionfruit", "starfruit", "avocado", "kiwi", "lychee"},
+    sweet = {"strawberry", "raspberry", "apple", "peach", "mango", "banana", "pineapple", "watermelon", "grape", "sugar apple", "fig", "melon", "cherry"},
+    berry = {"strawberry", "blueberry", "raspberry", "blackberry", "cranberry", "gooseberry", "elderberry", "mulberry"},
+    root = {"carrot", "turnip", "radish", "beet", "parsnip", "yam", "potato", "ginger"},
+    vegetable = {"carrot", "tomato", "potato", "onion", "garlic", "cabbage", "lettuce", "spinach", "kale", "corn", "pepper", "chili", "cucumber", "pumpkin", "squash", "beanstalk"},
+    flower = {"rose", "tulip", "lily", "daisy", "sunflower", "orchid", "dahlia", "hibiscus", "lotus", "marigold", "daffodil"},
+    leafy = {"mango", "strawberry", "blueberry", "sugar apple", "tomato", "beanstalk"},
+    stalky = {"beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"}
+}
+
+-- MEKANIK REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
+local phys, trs, lt = {}, {}, 0
+
+local function traits()
+    if tick() - lt < 0.6 then return trs end
+    lt = tick()
+    local o, s = {}, {}
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v.Name == "AncientArc" then
+            for _, u in ipairs(v:GetDescendants()) do
+                if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
+                    local t = u.Text:gsub("<[^>]->", ""):match("[Ll]ooking%s+for%s+([%w%s%-]+)%s+[Pp]lants?")
+                    if t then
+                        t = t:gsub("^%s*(.-)%s*$", "%1"):lower()
+                        if not s[t] then
+                            s[t] = true
+                            table.insert(o, t)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    trs = o
+    return trs
+end
+
+local function hit(p, l)
+    local n = p.Name:lower()
+    for _, t in ipairs(l) do
+        if n:find(t, 1, true) then return true end
+        for _, w in ipairs(m[t] or {}) do
+            if n:find(w, 1, true) then return true end
+        end
+    end
+end
+
+-- MEKANIK AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALSMODEL, REFRESH DISAMAKAN 0.6s)
+local trialPhys, trialTrs, trialLt = {}, {}, 0
+
+local function trialTraits()
+    if tick() - trialLt < 0.6 then return trialTrs end
+    trialLt = tick()
+    local o, s = {}, {}
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v.Name == "AncientTrialsModel" or v.Name == "AncientTrials" then
+            for _, u in ipairs(v:GetDescendants()) do
+                if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
+                    local cleanText = StripRichText(u.Text)
+                    local t = cleanText:match("[Ll]ooking%s+for%s+(.-)%s+[Pp]lants?")
+                    if t then
+                        t = t:gsub("^%s*(.-)%s*$", "%1"):lower()
+                        if t ~= "" and not s[t] then
+                            s[t] = true
+                            table.insert(o, t)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    trialTrs = o
+    return trialTrs
+end
+
+local function GetAncientArcRequiredData()
+    local names = {}
+    local seen = {}
+    local reqCount = nil
+    local reqVariant = nil
+    local reqExtra = nil
+
+    local function addTarget(raw)
+        if type(raw) ~= "string" or raw == "" then
+            return
+        end
+        local cleaned = StripRichText(StipFlavourText(raw) or raw)
+        cleaned = cleaned:gsub("%s*[Ss]eed$", ""):gsub("[!%?]+$", ""):gsub("^%s*(.-)%s*$", "%1")
+        local low = cleaned:lower()
+        if cleaned == "" or low:find("kg", 1, true) or cleaned:match("^%d+:%d+$") then
+            return
+        end
+        if not seen[low] then
+            seen[low] = true
+            table.insert(names, cleaned)
+        end
+    end
+
+    pcall(function()
+        for _, t in ipairs(traits()) do
+            addTarget(t)
+        end
+
+        for _, ancientArc in ipairs(workspace:GetDescendants()) do
+            if ancientArc.Name == "AncientArc" then
+                for _, desc in ipairs(ancientArc:GetDescendants()) do
+                    if desc.Name == "Trait" and (desc:IsA("TextLabel") or desc:IsA("TextButton")) then
+                        local extractedTrait = ExtractTraitFromText(desc.Text)
+                        if extractedTrait then
+                            addTarget(extractedTrait)
+                        end
+                    end
+                end
+
+                local turnIn = ancientArc:FindFirstChild("TurnIn", true) or ancientArc
+                local requestSign = turnIn and (turnIn:FindFirstChild("RequestSign", true) or turnIn)
+                local surfaceGui = requestSign and (
+                    requestSign:IsA("SurfaceGui") and requestSign
+                    or requestSign:FindFirstChildWhichIsA("SurfaceGui", true)
+                )
+
+                if surfaceGui then
+                    local nameLabel = surfaceGui:FindFirstChild("NameLabel", true)
+                    if nameLabel and type(nameLabel.Text) == "string" and nameLabel.Text ~= "" then
+                        addTarget(nameLabel.Text)
+                    end
+                end
+            end
+        end
+    end)
+
+    if getgenv().ZedHubConfig then
+        getgenv().ZedHubConfig.AncientArcRequirement = {
+            Plants = names,
+            Count = reqCount,
+            Variant = reqVariant,
+            Extra = reqExtra
+        }
+    end
+
+    return names, reqCount, reqVariant, reqExtra
+end
+
+local function IsAncientArcSubmitActive()
+    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoSubmit == true)
+        or (enabled["Auto Submit Required Fruit"] == true)
+end
+
+local function FindCollectRemote()
+    local cropsFolder = gameEvents:FindFirstChild("Crops")
+    local direct = cropsFolder and cropsFolder:FindFirstChild("Collect")
+    if direct and direct:IsA("RemoteEvent") then
+        return direct
+    end
+    local fallback = gameEvents:FindFirstChild("Collect", true)
+    if fallback and fallback:IsA("RemoteEvent") then
+        return fallback
+    end
+    return nil
+end
+
+local function FindAncientArcSubmitRemote()
+    local found = nil
+    pcall(function()
+        local eventsRoot = gameEvents:FindFirstChild("Events")
+        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
+        local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
+
+        if ancientArc then
+            local directSubmit = ancientArc:FindFirstChild("Submit")
+            if directSubmit and directSubmit:IsA("RemoteEvent") then
+                found = directSubmit
+                return
+            end
+        end
+
+        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+            if obj:IsA("RemoteEvent") and obj.Name == "Submit" then
+                if string.find(obj:GetFullName(), "AncientArc", 1, true) then
+                    found = obj
+                    return
+                end
+            end
+        end
+    end)
+    return found
+end
+
+local function FindAncientArcRestartRemote()
+    local found = nil
+    pcall(function()
+        local eventsRoot = gameEvents:FindFirstChild("Events")
+        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
+        local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
+
+        if ancientArc then
+            local directRestart = ancientArc:FindFirstChild("Restart")
+            if directRestart and (directRestart:IsA("RemoteFunction") or directRestart:IsA("RemoteEvent")) then
+                found = directRestart
+                return
+            end
+        end
+
+        local roots = { ancientArc, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
+        for _, root in ipairs(roots) do
+            if root then
+                for _, obj in ipairs(root:GetDescendants()) do
+                    if obj:IsA("RemoteFunction") or obj:IsA("RemoteEvent") then
+                        local full = obj:GetFullName():lower()
+                        local n = obj.Name:lower()
+                        if full:find("ancientarc", 1, true) and (n:find("restart", 1, true) or n:find("reset", 1, true)) then
+                            found = obj
+                            return
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    return found
+end
+
+local function GetActiveArcToken()
+    local cfgToken = getgenv().ZedHubConfig and tonumber(getgenv().ZedHubConfig.AncientArcToken)
+    if cfgToken and cfgToken >= 1 then
+        return cfgToken
+    end
+    return 1
+end
+
+local function FireAncientArcSubmit(submitRemote)
+    if not submitRemote or not submitRemote:IsA("RemoteEvent") or ancientArcSubmitBusy then
+        return false
+    end
+
+    ancientArcSubmitBusy = true
+    local ok = pcall(function()
+        if not IsAncientArcSubmitActive() then
+            return
+        end
+        submitRemote:FireServer({
+            Token = GetActiveArcToken(),
+            Mode = "All"
+        })
+    end)
+    ancientArcSubmitBusy = false
+    return ok
+end
+
+local function FireAncientArcRestart(restartRemote)
+    if not restartRemote or ancientArcRestartBusy then
+        return false
+    end
+
+    ancientArcRestartBusy = true
+    local ok = pcall(function()
+        if not IsAncientArcRestartActive() then
+            return
+        end
+        local payload = { Token = GetActiveArcToken() }
+        if restartRemote:IsA("RemoteFunction") then
+            restartRemote:InvokeServer(payload)
+        elseif restartRemote:IsA("RemoteEvent") then
+            restartRemote:FireServer(payload)
+        end
+    end)
+    ancientArcRestartBusy = false
+    return ok
+end
+
+local function FindAncientTrialsSubmitRemote()
+    local found = nil
+    pcall(function()
+        local eventsRoot = gameEvents:FindFirstChild("Events")
+        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
+        local ancientTrials = anubisEvent and anubisEvent:FindFirstChild("AncientTrials")
+
+        if ancientTrials then
+            local direct = ancientTrials:FindFirstChild("TrialsSubmit")
+            if direct and direct:IsA("RemoteEvent") then
+                found = direct
+                return
+            end
+        end
+
+        local searchRoots = { ancientTrials, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
+        for _, root in ipairs(searchRoots) do
+            if root then
+                for _, desc in ipairs(root:GetDescendants()) do
+                    if desc.Name == "TrialsSubmit" and desc:IsA("RemoteEvent") then
+                        found = desc
+                        return
+                    end
+                end
+            end
+        end
+    end)
+    return found
+end
+
+local function FireAncientTrialsSubmit(submitRemote)
+    if not submitRemote or not submitRemote:IsA("RemoteEvent") or ancientTrialsSubmitBusy then
+        return false
+    end
+
+    ancientTrialsSubmitBusy = true
+    local ok = pcall(function()
+        if not IsAncientTrialsSubmitActive() then
+            return
+        end
+        submitRemote:FireServer("All")
+    end)
+    ancientTrialsSubmitBusy = false
+    return ok
+end
+
+-- =========================================================================
+-- UI INITIALIZATION (PURPLE DAHLIA TRANSPARENT - SPEED HUB GLASS STYLE)
 -- =========================================================================
 local DahliaBgMain = Color3.fromRGB(42, 16, 68)
 local DahliaBgTop = Color3.fromRGB(30, 10, 50)
@@ -274,8 +1108,6 @@ local DahliaBorderSoft = Color3.fromRGB(192, 132, 252)
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "ZedHubStrictUI"
 ScreenGui.ResetOnSpawn = false
-ScreenGui.DisplayOrder = 999
-ScreenGui.IgnoreGuiInset = true
 ScreenGui.Parent = PlayerGui
 
 local FloatingBtn = Instance.new("TextButton")
@@ -336,7 +1168,6 @@ MainFrame.BorderSizePixel = 0
 MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
 MainFrame.Size = UDim2.new(0, 520, 0, 380)
-MainFrame.Visible = true
 MainFrame.ZIndex = 2
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 
@@ -349,7 +1180,6 @@ RainbowShadow.BorderSizePixel = 0
 RainbowShadow.AnchorPoint = Vector2.new(0.5, 0.5)
 RainbowShadow.Position = MainFrame.Position
 RainbowShadow.Size = UDim2.new(0, MainFrame.Size.X.Offset + 14, 0, MainFrame.Size.Y.Offset + 14)
-RainbowShadow.Visible = true
 RainbowShadow.ZIndex = 1
 Instance.new("UICorner", RainbowShadow).CornerRadius = UDim.new(0, 12)
 
@@ -704,841 +1534,6 @@ local function CloseAllPopupsExcept(exceptEntry)
     end
 end
 
--- =========================================================================
--- HELPER & SCANNER (FILTER KHUSUS SEED / EGG / GEAR)
--- =========================================================================
-local function StipFlavourText(arg)
-    if arg and arg ~= "" then
-        return arg:gsub("%b[]", ""):gsub("^%s*(.-)%s*$", "%1")
-    end
-    return nil
-end
-
-local function StripRichText(str)
-    local s = tostring(str or "")
-    s = s:gsub("<[^>]->", "")
-    s = s:gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"):gsub("&quot;", '"')
-    return s:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
-end
-
-local function ExtractTraitFromText(rawText)
-    local plain = StripRichText(rawText)
-    if plain == "" then return nil end
-
-    local traitMatch = plain:match("[Ll]ooking%s+for%s+([A-Za-z0-9%s%-]+)%s+[Pp]lants?")
-    if traitMatch and traitMatch ~= "" then
-        return traitMatch:gsub("^%s*(.-)%s*$", "%1")
-    end
-
-    if not plain:find("/") and not plain:match("^%d+:%d+$") and #plain <= 30 then
-        return plain
-    end
-
-    return nil
-end
-
-local function CanonicalItemKey(str)
-    local s = tostring(str or ""):lower()
-    s = s:gsub("%b[]", "")
-    s = s:gsub("[^%w%s]", " ")
-    s = s:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
-    return s:gsub("%s+", "")
-end
-
-local function StripSuffixKey(str)
-    local k = CanonicalItemKey(str)
-    k = k:gsub("seed$", "")
-    return k
-end
-
-local function MatchesShopCategory(clean, scanMode, objNameLower, parentNameLower)
-    local lower = tostring(clean or ""):lower()
-    local combined = lower .. " " .. tostring(objNameLower or "") .. " " .. tostring(parentNameLower or "")
-
-    if lower:find("!", 1, true) or lower:find("?", 1, true) or lower:find("%", 1, true)
-        or lower:find("+", 1, true) or lower:find("=", 1, true) or lower:find(":", 1, true)
-        or #clean > 36 then
-        return false
-    end
-
-    if scanMode == "seed" then
-        if lower:find("%f[%a]egg%f[%A]") or lower:find("%f[%a]pet%f[%A]")
-            or lower:find("%f[%a]sprinkler%f[%A]") or lower:find("%f[%a]trowel%f[%A]")
-            or lower:find("%f[%a]shovel%f[%A]") or lower:find("%f[%a]watering%f[%A]")
-            or lower:find("%f[%a]radar%f[%A]") or lower:find("%f[%a]gear%f[%A]") then
-            return false
-        end
-        if lower:find("seed", 1, true) or combined:find("seed", 1, true)
-            or objNameLower:find("seed", 1, true) or parentNameLower:find("seed", 1, true) then
-            return true
-        end
-        if clean:match("^[A-Za-z][A-Za-z%s'%-%&]+$") and not lower:find("shop", 1, true) then
-            return true
-        end
-        return false
-
-    elseif scanMode == "egg" then
-        if lower:find("%f[%a]seed%f[%A]") or lower:find("%f[%a]sprinkler%f[%A]")
-            or lower:find("%f[%a]trowel%f[%A]") or lower:find("%f[%a]shovel%f[%A]")
-            or lower:find("%f[%a]gear%f[%A]") then
-            return false
-        end
-        if lower:find("egg", 1, true) or combined:find("egg", 1, true)
-            or objNameLower:find("egg", 1, true) or parentNameLower:find("egg", 1, true) then
-            return true
-        end
-        if clean:match("^[A-Za-z][A-Za-z0-9%s'%-%&]+$") and not lower:find("shop", 1, true) then
-            return true
-        end
-        return false
-
-    elseif scanMode == "gear" then
-        if lower:find("%f[%a]seed%f[%A]") or lower:find("%f[%a]egg%f[%A]") then
-            return false
-        end
-        local gearKeywords = {
-            "gear", "sprinkler", "trowel", "shovel", "can", "wand", "radar",
-            "crate", "totem", "magnifier", "recall", "harvest", "staff", "net",
-            "trampoline", "pad", "marker", "tool", "kit", "coil", "fountain", "lamp",
-            "lead", "toy"
-        }
-        for _, kw in ipairs(gearKeywords) do
-            if lower:find("%f[%a]" .. kw .. "%f[%A]") or combined:find(kw, 1, true) then
-                return true
-            end
-        end
-        if clean:match("^[A-Za-z][A-Za-z%s'%-%&]+$") and not lower:find("shop", 1, true) then
-            return true
-        end
-        return false
-    end
-
-    return true
-end
-
-local function IsBlockedShopLabel(clean, isAnubisScan, isSeedScan)
-    local lower = tostring(clean or ""):lower()
-    if clean == "" or #clean < 3 then
-        return true
-    end
-
-    if lower:find("odds", 1, true) or lower:find("chance", 1, true) or lower:find("%", 1, true)
-        or clean:match("^%d+%.?%d*%s*%%$") or lower:match("^1%s*in%s*%d+$") then
-        return true
-    end
-
-    if isSeedScan and (
-        lower == "new deal in" or lower == "best deal" or lower == "new deal" or lower == "deal"
-        or lower:find("new deal in", 1, true) or lower:find("best deal", 1, true)
-        or lower:find("new deal", 1, true) or lower:find("deal", 1, true)
-    ) then
-        return true
-    end
-
-    local blockedWords = {
-        "frame", "frames", "itemframe", "item frame",
-        "daily reward", "free reward", "claim reward", "claim",
-        "reward", "rewards", "ad reward", "infiniti", "infinity",
-        "name watch", "watch", "odds", "chance",
-        "gift", "gifts", "limited", "limited!",
-        "to unlock...", "to unlock", "unlock", "locked",
-        "new", "sold out", "out of stock", "no stock",
-        "buy", "purchase", "equip", "equipped",
-        "common", "uncommon", "rare", "epic",
-        "legendary", "mythical", "mythic", "divine",
-        "prismatic", "transcendent", "secret"
-    }
-
-    for _, word in ipairs(blockedWords) do
-        if lower == word or lower:find(word, 1, true) then
-            return true
-        end
-    end
-
-    if lower:find("stock", 1, true) or lower:find("...", 1, true)
-        or lower:find("padding", 1, true) or lower:find("uipadding", 1, true) or lower:find("uilistlayout", 1, true)
-        or lower:find("uigridlayout", 1, true) or lower:find("uistroke", 1, true) or lower:find("uicorner", 1, true)
-        or lower:find("uiscale", 1, true) or lower:find("layout", 1, true) or lower:find("grid", 1, true)
-        or lower:find("stroke", 1, true) or lower:find("corner", 1, true) or lower:find("scale", 1, true)
-        or lower:find("scrolling", 1, true) or lower:find("template", 1, true) or lower:find("sample", 1, true)
-        or lower:find("clone", 1, true) or lower:find("robux", 1, true) or lower:find("timer", 1, true)
-        or lower:find("restock", 1, true) or lower:find("sheckle", 1, true) or lower:find("warning", 1, true)
-        or lower:find("alert", 1, true) or lower:find("container", 1, true) or lower:find("holder", 1, true)
-        or lower:find("divider", 1, true)
-        or (not isAnubisScan and lower:find("coin", 1, true))
-        or (lower:find("shop", 1, true) and #clean <= 14) then
-        return true
-    end
-
-    if clean:match("^[%$%d%,%.%s]+$") or clean:match("^[xX]%d+$") or clean:match("^[xX]%d+%s+.*$") then
-        return true
-    end
-
-    return false
-end
-
-local function GetShopScrollingFrame(guiName)
-    local targetStr = tostring(guiName or "")
-    local targetCompact = targetStr:lower():gsub("[%s_%-]+", "")
-
-    local targetGui = PlayerGui:FindFirstChild(targetStr)
-    if not targetGui then
-        for _, gui in ipairs(PlayerGui:GetChildren()) do
-            if gui:IsA("ScreenGui") then
-                local gCompact = gui.Name:lower():gsub("[%s_%-]+", "")
-                if targetCompact ~= "" and gCompact:find(targetCompact, 1, true) then
-                    targetGui = gui
-                    break
-                end
-            end
-        end
-    end
-
-    if targetGui then
-        local directFrame = targetGui:FindFirstChild("Frame")
-        if directFrame then
-            local directScroll = directFrame:FindFirstChild("ScrollingFrame")
-            if directScroll and directScroll:IsA("ScrollingFrame") then
-                return targetGui, directScroll
-            end
-        end
-
-        for _, obj in ipairs(targetGui:GetDescendants()) do
-            if obj:IsA("ScrollingFrame") then
-                return targetGui, obj
-            end
-        end
-    end
-
-    return targetGui, nil
-end
-
-local function GetExactScrollingFrame(guiName)
-    local gui = PlayerGui:FindFirstChild(guiName)
-    if gui then
-        local frame = gui:FindFirstChild("Frame")
-        if frame then
-            local scroll = frame:FindFirstChild("ScrollingFrame")
-            if scroll and scroll:IsA("ScrollingFrame") then
-                return scroll
-            end
-        end
-        for _, desc in ipairs(gui:GetDescendants()) do
-            if desc:IsA("ScrollingFrame") then
-                return desc
-            end
-        end
-    end
-    local _, fallbackScroll = GetShopScrollingFrame(guiName)
-    return fallbackScroll
-end
-
-local function ScanShopItems(uiFrameName, fallbackItems, scanMode)
-    local result = {}
-    local seen = {}
-    local targetStr = tostring(uiFrameName or "")
-    local targetLower = targetStr:lower()
-    local targetCompact = targetLower:gsub("[%s_%-]+", "")
-    local isAnubisScan = targetLower:find("anubis", 1, true) ~= nil
-    local isSeedScan = (scanMode == "seed") or (targetCompact:find("seedshop", 1, true) ~= nil)
-
-    local function addItem(name, objNameLower, parentNameLower)
-        if type(name) ~= "string" then return end
-        local clean = StipFlavourText(name) or name
-        clean = clean:gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
-
-        if scanMode == "egg" and fallbackItems and table.find(fallbackItems, name) then
-            local key = CanonicalItemKey(clean)
-            if key ~= "" and not seen[key] then
-                seen[key] = true
-                table.insert(result, clean)
-            end
-            return
-        end
-
-        if IsBlockedShopLabel(clean, isAnubisScan, isSeedScan) then
-            return
-        end
-
-        if scanMode and not MatchesShopCategory(clean, scanMode, objNameLower, parentNameLower) then
-            return
-        end
-
-        local key = CanonicalItemKey(clean)
-        if key ~= "" and not seen[key] then
-            seen[key] = true
-            table.insert(result, clean)
-        end
-    end
-
-    pcall(function()
-        local candidateGuis = {}
-        local exactGui = PlayerGui:FindFirstChild(targetStr)
-        if exactGui then
-            table.insert(candidateGuis, exactGui)
-        end
-
-        for _, gui in ipairs(PlayerGui:GetChildren()) do
-            if gui:IsA("ScreenGui") and not table.find(candidateGuis, gui) then
-                local gName = gui.Name:lower()
-                local gCompact = gName:gsub("[%s_%-]+", "")
-                if gName:find(targetLower, 1, true)
-                    or (targetCompact ~= "" and gCompact:find(targetCompact, 1, true))
-                    or (isAnubisScan and (gName:find("anubis", 1, true) or gName:find("event", 1, true))) then
-                    table.insert(candidateGuis, gui)
-                end
-            end
-        end
-
-        for _, targetGui in ipairs(candidateGuis) do
-            for _, obj in ipairs(targetGui:GetDescendants()) do
-                if obj:IsA("GuiObject") and not obj:IsA("UIComponent") then
-                    local dName = obj.Name:lower()
-                    local pName = (obj.Parent and obj.Parent.Name:lower()) or ""
-
-                    local attrName = obj:GetAttribute("ItemName") or obj:GetAttribute("SeedName") or obj:GetAttribute("Item") or obj:GetAttribute("Name")
-                    if type(attrName) == "string" and attrName ~= "" then
-                        addItem(attrName, dName, pName)
-                    end
-
-                    if obj:IsA("TextLabel") then
-                        if obj.Text ~= "" and obj.TextTransparency < 0.9 then
-                            if not dName:find("price", 1, true) and not dName:find("cost", 1, true)
-                                and not dName:find("stock", 1, true) and not dName:find("qty", 1, true)
-                                and not dName:find("amount", 1, true) and not dName:find("unlock", 1, true) then
-                                addItem(obj.Text, dName, pName)
-                            end
-                        end
-                    elseif obj:IsA("TextButton") then
-                        if obj.Text ~= "" and obj.TextTransparency < 0.9 then
-                            if scanMode == "egg" then
-                                if not dName:find("price", 1, true) and not dName:find("cost", 1, true)
-                                    and not dName:find("stock", 1, true) and not dName:find("qty", 1, true)
-                                    and not dName:find("amount", 1, true) and not dName:find("unlock", 1, true) then
-                                    addItem(obj.Text, dName, pName)
-                                end
-                            elseif dName:find("name", 1, true) or dName:find("title", 1, true) or dName:find("item", 1, true) then
-                                addItem(obj.Text, dName, pName)
-                            end
-                        end
-                    end
-
-                    if obj.Parent and obj.Parent:IsA("ScrollingFrame") then
-                        addItem(obj.Name, dName, pName)
-                    end
-                end
-            end
-        end
-    end)
-
-    for _, itemName in ipairs(fallbackItems or {}) do
-        addItem(itemName, "", "")
-    end
-
-    return result
-end
-
-local function IsAutoBuyChristmasEnabled()
-    return enabled["Auto Buy Christmast Seeds & Jingle Bells"] == true
-        or ChristmasShopState.Active == true
-        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.Active == true)
-end
-
-local scannedFruits = {
-    "Golden Peach", "Meyer Lemon", "Carnival Pumpkin", "Kniphofia", "Turnip",
-    "Parsley", "Aurum Spire", "Alien Apple", "Elder Strawberry", "Crimson Thorn",
-    "Octobloom", "Zinkle", "Dragon Fruit", "Ember Lily", "Sugar Apple", "Burning Bud",
-    "Giant Pinecone", "Romanesco", "Carrot", "Strawberry", "Blueberry", "Tomato",
-    "Watermelon", "Pumpkin", "Apple", "Grape", "Cactus"
-}
-
-local scannedMutations = {
-    "Gigantic", "Golden", "Rainbow", "Shocked", "Frozen", "Glossy",
-    "Wet", "Chilled", "Sandy", "Pollinated", "Bloodlit", "Eclipsed", "Aurora", "Celestial", "Dawnbound"
-}
-local scannedVariants = {"Normal", "Silver", "Gold", "Rainbow"}
-
-local function RefreshPreventScan()
-    pcall(function()
-        local backpack = LocalPlayer:FindFirstChild("Backpack")
-        if backpack then
-            for _, tool in ipairs(backpack:GetChildren()) do
-                if tool:IsA("Tool") then
-                    local cleanName = StipFlavourText(tool.Name) or tool.Name
-                    if not table.find(scannedFruits, cleanName) then
-                        table.insert(scannedFruits, cleanName)
-                    end
-                end
-            end
-        end
-    end)
-end
-
-local function ShouldPreventItem(tool)
-    if not enabled["Enable Prevent Mode"] then return false end
-
-    local rawName = tool.Name
-    local cleanName = StipFlavourText(rawName) or rawName
-
-    local preventFruits = enabled["Prevent Sell Fruits"] or {}
-    local preventMutations = enabled["Prevent Sell Mutation"] or {}
-    local preventVariants = enabled["Prevent Sell Variant"] or {}
-
-    for _, fName in ipairs(preventFruits) do
-        if cleanName:lower() == fName:lower() or rawName:lower():find(fName:lower()) then
-            return true
-        end
-    end
-
-    local mut = tool:GetAttribute("Mutation") or tool:GetAttribute("m")
-    if mut and table.find(preventMutations, tostring(mut)) then
-        return true
-    end
-    for _, mName in ipairs(preventMutations) do
-        if rawName:lower():find("%[" .. mName:lower() .. "%]") then
-            return true
-        end
-    end
-
-    local var = tool:GetAttribute("Variant") or tool:GetAttribute("v")
-    if var and table.find(preventVariants, tostring(var)) then
-        return true
-    end
-
-    return false
-end
-
--- =========================================================================
--- FUNGSI SELL, COLLECT, SUBMIT & TOOL (MEKANIK TERUJI)
--- =========================================================================
-local sellFunction = {}
-local tbl6 = {
-    Sell = function()
-        pcall(function()
-            local char = LocalPlayer.Character
-            if char and char:FindFirstChild("HumanoidRootPart") then
-                local oldCFrame = char.HumanoidRootPart.CFrame
-                char.HumanoidRootPart.CFrame = CFrame.new(36.5854721, 2.76619363, 0.426784277, 0, 0, -1, 0, 1, 0, 1, 0, 0)
-                task.wait(0.2)
-
-                if gameEvents:FindFirstChild("Sell_Item") then
-                    gameEvents.Sell_Item:FireServer()
-                elseif gameEvents:FindFirstChild("SellFruit") then
-                    gameEvents.SellFruit:FireServer()
-                elseif gameEvents:FindFirstChild("Sell_Crop") then
-                    gameEvents.Sell_Crop:FireServer()
-                end
-
-                task.wait(0.2)
-                char.HumanoidRootPart.CFrame = oldCFrame
-            end
-        end)
-    end,
-
-    CallSell = function(arg)
-        if not enabled["Auto Sell"] then return end
-
-        local backpack = LocalPlayer:FindFirstChild("Backpack")
-        if not backpack then return end
-
-        local itemsToSellCount = 0
-
-        for _, child in ipairs(backpack:GetChildren()) do
-            if child:IsA("Tool") then
-                local name = child.Name:lower()
-                local isSafeItem = not (name:find("trowel") or name:find("shovel") or name:find("can") or
-                                       name:find("sprinkler") or name:find("wand") or name:find("egg") or
-                                       name:find("seed") or name:find("pet") or name:find("basket") or name:find("jar"))
-
-                local isFruitAttribute = (child:GetAttribute("b") == "j") or not child:GetAttribute("d")
-
-                if isSafeItem and isFruitAttribute then
-                    if not ShouldPreventItem(child) then
-                        itemsToSellCount = itemsToSellCount + 1
-                    end
-                end
-            end
-        end
-
-        if itemsToSellCount > 0 then
-            tbl6.Sell()
-        end
-    end,
-}
-sellFunction = tbl6
-
-local tf = nil
-local function maxInv()
-    if not tf and type(ToolFunction) == "table" and type(ToolFunction.IsMaxInventory) == "function" then tf = ToolFunction end
-    return tf and select(2, pcall(tf.IsMaxInventory)) == true
-end
-
-local toolFunction = {
-    IsMaxInventory = function()
-        if maxInv() then return true end
-        local maxed = false
-        pcall(function()
-            local backpack = LocalPlayer:FindFirstChild("Backpack")
-            local character = LocalPlayer.Character
-            local count = 0
-            if backpack then count = count + #backpack:GetChildren() end
-            if character then
-                for _, v in ipairs(character:GetChildren()) do
-                    if v:IsA("Tool") then count = count + 1 end
-                end
-            end
-            if count >= 20 then maxed = true end
-        end)
-        return maxed
-    end
-}
-
-local m = {
-    fruit = {"blueberry", "coconut", "mango", "dragon fruit", "strawberry", "apple", "banana", "pear", "peach", "plum", "cherry", "pineapple", "watermelon", "grape", "sugar apple", "fig", "papaya", "avocado", "kiwi", "melon"},
-    woody = {"coconut", "mango", "apple", "pear", "peach", "plum", "cherry", "avocado", "fig", "papaya", "olive", "banana", "oak", "birch", "pine", "spruce", "cedar", "maple", "willow"},
-    tropical = {"coconut", "banana", "mango", "pineapple", "papaya", "guava", "dragon fruit", "passionfruit", "starfruit", "avocado", "kiwi", "lychee"},
-    sweet = {"strawberry", "raspberry", "apple", "peach", "mango", "banana", "pineapple", "watermelon", "grape", "sugar apple", "fig", "melon", "cherry"},
-    berry = {"strawberry", "blueberry", "raspberry", "blackberry", "cranberry", "gooseberry", "elderberry", "mulberry"},
-    root = {"carrot", "turnip", "radish", "beet", "parsnip", "yam", "potato", "ginger"},
-    vegetable = {"carrot", "tomato", "potato", "onion", "garlic", "cabbage", "lettuce", "spinach", "kale", "corn", "pepper", "chili", "cucumber", "pumpkin", "squash", "beanstalk"},
-    flower = {"rose", "tulip", "lily", "daisy", "sunflower", "orchid", "dahlia", "hibiscus", "lotus", "marigold", "daffodil"},
-    leafy = {"mango", "strawberry", "blueberry", "sugar apple", "tomato", "beanstalk"},
-    stalky = {"beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"}
-}
-
-local function hit(p, l)
-    local n = p.Name:lower()
-    for _, t in ipairs(l) do
-        if n:find(t, 1, true) then return true end
-        for _, w in ipairs(m[t] or {}) do
-            if n:find(w, 1, true) then return true end
-        end
-    end
-    return false
-end
-
--- MEKANIK FESTIVE BATCH COLLECT (RINGAN UNTUK DELTA HP: REQUIRED COLLECTION PLANT & AUTO COLECTION FESTIVE FRUIT)
-local festPlants, festCacheClock = {}, 0
-local reqFestPlants, reqFestCacheClock = {}, 0
-
-local function isFestivePlantName(s)
-    local low = tostring(s or ""):lower()
-    return low:find("festive", 1, true)
-        or low:find("christ", 1, true)
-        or low:find("jingle", 1, true)
-        or low:find("candy", 1, true)
-        or low:find("peppermint", 1, true)
-        or low:find("mistletoe", 1, true)
-        or low:find("nutcracker", 1, true)
-end
-
-local function refreshFestiveBucket(bucket, lastClock)
-    if (os.clock() - lastClock) < 4 then
-        return bucket, lastClock
-    end
-    local nextClock = os.clock()
-    table.clear(bucket)
-    for _, d in ipairs(workspace:GetDescendants()) do
-        if d.Name == "Plants_Physical" then
-            for _, p in ipairs(d:GetChildren()) do
-                if p:GetAttribute("Favorited") ~= true and isFestivePlantName(p.Name) then
-                    table.insert(bucket, p)
-                end
-            end
-        end
-    end
-    return bucket, nextClock
-end
-
-local function collectFestiveBatch(rem, bucket, lastClock)
-    if not rem then return lastClock end
-    local plants, updatedClock = refreshFestiveBucket(bucket, lastClock)
-    local list = {}
-    for _, p in ipairs(plants) do
-        if p and p.Parent and p:GetAttribute("Favorited") ~= true then
-            for _, k in ipairs({"Fruits", "Fruit_Spawn"}) do
-                local sub = p:FindFirstChild(k)
-                if sub then
-                    for _, it in ipairs(sub:GetDescendants()) do
-                        if (it:IsA("BasePart") or it:IsA("Model")) and it:GetAttribute("Favorited") ~= true then
-                            table.insert(list, it)
-                        end
-                    end
-                end
-            end
-        end
-    end
-    if #list > 0 then
-        pcall(rem.FireServer, rem, list)
-    end
-    return updatedClock
-end
-
--- MEKANIK AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALSMODEL, REFRESH DISAMAKAN 0.6s)
-local trialPhys, trialTrs, trialLt = {}, {}, 0
-
-local function trialTraits()
-    if tick() - trialLt < 0.6 then return trialTrs end
-    trialLt = tick()
-    local o, s = {}, {}
-    for _, v in ipairs(workspace:GetDescendants()) do
-        if v.Name == "AncientTrialsModel" or v.Name == "AncientTrials" then
-            for _, u in ipairs(v:GetDescendants()) do
-                if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
-                    local cleanText = StripRichText(u.Text)
-                    local t = cleanText:match("[Ll]ooking%s+for%s+(.-)%s+[Pp]lants?")
-                    if t then
-                        t = t:gsub("^%s*(.-)%s*$", "%1"):lower()
-                        if t ~= "" and not s[t] then
-                            s[t] = true
-                            table.insert(o, t)
-                        end
-                    end
-                end
-            end
-        end
-    end
-    trialTrs = o
-    return trialTrs
-end
-
-local function GetAncientArcRequiredData()
-    local names = {}
-    local seen = {}
-    local reqCount = nil
-    local reqVariant = nil
-    local reqExtra = nil
-
-    local function addTarget(raw)
-        if type(raw) ~= "string" or raw == "" then
-            return
-        end
-        local cleaned = StripRichText(StipFlavourText(raw) or raw)
-        cleaned = cleaned:gsub("%s*[Ss]eed$", ""):gsub("[!%?]+$", ""):gsub("^%s*(.-)%s*$", "%1")
-        local low = cleaned:lower()
-        if cleaned == "" or low:find("kg", 1, true) or cleaned:match("^%d+:%d+$") then
-            return
-        end
-        if not seen[low] then
-            seen[low] = true
-            table.insert(names, cleaned)
-        end
-    end
-
-    pcall(function()
-        for _, ancientArc in ipairs(workspace:GetDescendants()) do
-            if ancientArc.Name == "AncientArc" then
-                for _, desc in ipairs(ancientArc:GetDescendants()) do
-                    if desc.Name == "Trait" and (desc:IsA("TextLabel") or desc:IsA("TextButton")) then
-                        local extractedTrait = ExtractTraitFromText(desc.Text)
-                        if extractedTrait then
-                            addTarget(extractedTrait)
-                        end
-                    end
-                end
-
-                local turnIn = ancientArc:FindFirstChild("TurnIn", true) or ancientArc
-                local requestSign = turnIn and (turnIn:FindFirstChild("RequestSign", true) or turnIn)
-                local surfaceGui = requestSign and (
-                    requestSign:IsA("SurfaceGui") and requestSign
-                    or requestSign:FindFirstChildWhichIsA("SurfaceGui", true)
-                )
-
-                if surfaceGui then
-                    local nameLabel = surfaceGui:FindFirstChild("NameLabel", true)
-                    if nameLabel and type(nameLabel.Text) == "string" and nameLabel.Text ~= "" then
-                        addTarget(nameLabel.Text)
-                    end
-                end
-            end
-        end
-    end)
-
-    if getgenv().ZedHubConfig then
-        getgenv().ZedHubConfig.AncientArcRequirement = {
-            Plants = names,
-            Count = reqCount,
-            Variant = reqVariant,
-            Extra = reqExtra
-        }
-    end
-
-    return names, reqCount, reqVariant, reqExtra
-end
-
-local function IsAncientArcSubmitActive()
-    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoSubmit == true)
-        or (enabled["Auto Submit Required Fruit"] == true)
-end
-
-local function FindCollectRemote()
-    local cropsFolder = gameEvents:FindFirstChild("Crops")
-    local direct = cropsFolder and cropsFolder:FindFirstChild("Collect")
-    if direct and direct:IsA("RemoteEvent") then
-        return direct
-    end
-    local fallback = gameEvents:FindFirstChild("Collect", true)
-    if fallback and fallback:IsA("RemoteEvent") then
-        return fallback
-    end
-    return nil
-end
-
-local function FindAncientArcSubmitRemote()
-    local found = nil
-    pcall(function()
-        local eventsRoot = gameEvents:FindFirstChild("Events")
-        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
-        local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
-
-        if ancientArc then
-            local directSubmit = ancientArc:FindFirstChild("Submit")
-            if directSubmit and directSubmit:IsA("RemoteEvent") then
-                found = directSubmit
-                return
-            end
-        end
-
-        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
-            if obj:IsA("RemoteEvent") and obj.Name == "Submit" then
-                if string.find(obj:GetFullName(), "AncientArc", 1, true) then
-                    found = obj
-                    return
-                end
-            end
-        end
-    end)
-    return found
-end
-
-local function FindAncientArcRestartRemote()
-    local found = nil
-    pcall(function()
-        local eventsRoot = gameEvents:FindFirstChild("Events")
-        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
-        local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
-
-        if ancientArc then
-            local directRestart = ancientArc:FindFirstChild("Restart")
-            if directRestart and (directRestart:IsA("RemoteFunction") or directRestart:IsA("RemoteEvent")) then
-                found = directRestart
-                return
-            end
-        end
-
-        local roots = { ancientArc, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
-        for _, root in ipairs(roots) do
-            if root then
-                for _, obj in ipairs(root:GetDescendants()) do
-                    if obj:IsA("RemoteFunction") or obj:IsA("RemoteEvent") then
-                        local full = obj:GetFullName():lower()
-                        local n = obj.Name:lower()
-                        if full:find("ancientarc", 1, true) and (n:find("restart", 1, true) or n:find("reset", 1, true)) then
-                            found = obj
-                            return
-                        end
-                    end
-                end
-            end
-        end
-    end)
-    return found
-end
-
-local function GetActiveArcToken()
-    local cfgToken = getgenv().ZedHubConfig and tonumber(getgenv().ZedHubConfig.AncientArcToken)
-    if cfgToken and cfgToken >= 1 then
-        return cfgToken
-    end
-    return 1
-end
-
-local function FireAncientArcSubmit(submitRemote)
-    if not submitRemote or not submitRemote:IsA("RemoteEvent") or ancientArcSubmitBusy then
-        return false
-    end
-
-    ancientArcSubmitBusy = true
-    local ok = pcall(function()
-        if not IsAncientArcSubmitActive() then
-            return
-        end
-        submitRemote:FireServer({
-            Token = GetActiveArcToken(),
-            Mode = "All"
-        })
-    end)
-    ancientArcSubmitBusy = false
-    return ok
-end
-
-local function FireAncientArcRestart(restartRemote)
-    if not restartRemote or ancientArcRestartBusy then
-        return false
-    end
-
-    ancientArcRestartBusy = true
-    local ok = pcall(function()
-        if not IsAncientArcRestartActive() then
-            return
-        end
-        local payload = { Token = GetActiveArcToken() }
-        if restartRemote:IsA("RemoteFunction") then
-            restartRemote:InvokeServer(payload)
-        elseif restartRemote:IsA("RemoteEvent") then
-            restartRemote:FireServer(payload)
-        end
-    end)
-    ancientArcRestartBusy = false
-    return ok
-end
-
-local function FindAncientTrialsSubmitRemote()
-    local found = nil
-    pcall(function()
-        local eventsRoot = gameEvents:FindFirstChild("Events")
-        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
-        local ancientTrials = anubisEvent and anubisEvent:FindFirstChild("AncientTrials")
-
-        if ancientTrials then
-            local direct = ancientTrials:FindFirstChild("TrialsSubmit")
-            if direct and direct:IsA("RemoteEvent") then
-                found = direct
-                return
-            end
-        end
-
-        local searchRoots = { ancientTrials, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
-        for _, root in ipairs(searchRoots) do
-            if root then
-                for _, desc in ipairs(root:GetDescendants()) do
-                    if desc.Name == "TrialsSubmit" and desc:IsA("RemoteEvent") then
-                        found = desc
-                        return
-                    end
-                end
-            end
-        end
-    end)
-    return found
-end
-
-local function FireAncientTrialsSubmit(submitRemote)
-    if not submitRemote or not submitRemote:IsA("RemoteEvent") or ancientTrialsSubmitBusy then
-        return false
-    end
-
-    ancientTrialsSubmitBusy = true
-    local ok = pcall(function()
-        if not IsAncientTrialsSubmitActive() then
-            return
-        end
-        submitRemote:FireServer("All")
-    end)
-    ancientTrialsSubmitBusy = false
-    return ok
-end
-
 local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsChanged, shopGuiName, scanMode, disableScan)
     local dropFrame = Instance.new("Frame", parentSec)
     dropFrame.BackgroundColor3 = DahliaBgPanel
@@ -1744,7 +1739,7 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
         return listData
     end
 
-    rebuildList(itemsTable)
+    refreshScan()
     searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
 
     local isListOpen = false
@@ -1835,13 +1830,13 @@ local function CreateActionToggle(parentSec, text, callback)
 end
 
 -- === TAB EVENT & SHOP ===
-local SecAncientArc = CreateAccordionSection(TabEvent, "CHRISTMAST GIFT")
+local SecAncientArc = CreateAccordionSection(TabEvent, "ANCIENT ARC")
 CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
     requiredPlantCollectActive = (state == true)
     getgenv().ZedHubConfig.AutoCollect = state
     enabled["Auto Collect Required Fruit"] = state
     if state then
-        reqFestCacheClock = 0
+        lt = 0
         pcall(GetAncientArcRequiredData)
     end
 end)
@@ -1895,9 +1890,6 @@ CreateToggle(SecChristmasShop, "Auto Colection Festive Fruit", function(state)
     ChristmasShopState.AutoCollectFestiveFruit = active
     getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestiveFruit = active
     enabled["Auto Colection Festive Fruit"] = active
-    if active then
-        festCacheClock = 0
-    end
 end)
 CreateToggle(SecChristmasShop, "Auto Submit All Festive Fruit", function(state)
     local active = (state == true)
@@ -1981,6 +1973,14 @@ local _, RefreshGearScan = CreateSelectedDropdown(SecShopGear, "Shop Gear List",
 end, "Gear_Shop", "gear")
 CreateActionToggle(SecShopGear, "Auto Buy (Selected)", function(state) SetShopFlag("MainGear", "Active", state) end)
 CreateActionToggle(SecShopGear, "Auto Buy All", function(state) SetShopFlag("MainGear", "BuyAll", state) end)
+
+task.defer(function()
+    pcall(function()
+        if RefreshSeedScan then RefreshSeedScan() end
+        if RefreshEggScan then RefreshEggScan() end
+        if RefreshGearScan then RefreshGearScan() end
+    end)
+end)
 
 -- === TAB AUTO SELLING & PREVENT MODE ===
 local SecSell = CreateAccordionSection(TabSelling, "AUTO SELLING")
@@ -2448,33 +2448,51 @@ local Fn14 = function(optionName, callback)
     end)
 end
 
--- LOOP REQUIRED COLLECTION PLANT (PANEN BUAH FESTIVE BATCH RINGAN)
+-- LOOP REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
-        if IsRequiredPlantCollectActive() and not maxInv() then
+        local w = 0.35
+        if not IsRequiredPlantCollectActive() then
+            w = 0.35
+        elseif maxInv() then
+            w = 1
+        else
             local rem = FindCollectRemote()
             if rem then
-                reqFestCacheClock = collectFestiveBatch(rem, reqFestPlants, reqFestCacheClock)
+                if #phys == 0 or not phys[1].Parent then
+                    phys = {}
+                    for _, d in ipairs(workspace:GetDescendants()) do
+                        if d.Name == "Plants_Physical" then
+                            table.insert(phys, d)
+                        end
+                    end
+                end
+                local l = traits()
+                if #l > 0 then
+                    for _, d in ipairs(phys) do
+                        for _, p in ipairs(d:GetChildren()) do
+                            if not IsRequiredPlantCollectActive() then break end
+                            if p:GetAttribute("Favorited") ~= true and hit(p, l) then
+                                for _, fn in ipairs({"Fruits", "Fruit_Spawn"}) do
+                                    local f = p:FindFirstChild(fn)
+                                    if f then
+                                        for _, it in ipairs(f:GetDescendants()) do
+                                            if not IsRequiredPlantCollectActive() then break end
+                                            if (it:IsA("BasePart") or it:IsA("Model")) and it:GetAttribute("Favorited") ~= true then
+                                                pcall(rem.FireServer, rem, {it})
+                                                task.wait(0.025)
+                                            end
+                                        end
+                                    end
+                                    if not IsRequiredPlantCollectActive() then break end
+                                end
+                            end
+                        end
+                    end
+                end
             end
-            task.wait(0.35)
-        else
-            task.wait(0.35)
         end
-    end
-end)
-
--- LOOP AUTO COLECTION FESTIVE FRUIT (PANEN BUAH FESTIVE BATCH RINGAN)
-task.spawn(function()
-    while ScreenGui and ScreenGui.Parent do
-        if IsAutoCollectFestiveFruitActive() and not maxInv() then
-            local rem = FindCollectRemote()
-            if rem then
-                festCacheClock = collectFestiveBatch(rem, festPlants, festCacheClock)
-            end
-            task.wait(0.35)
-        else
-            task.wait(0.35)
-        end
+        task.wait(w)
     end
 end)
 
@@ -2705,6 +2723,7 @@ local function GetActiveShopModule()
     }
 end
 
+-- PERBAIKAN KHUSUS SHOP EGG (PETSHOP_UI)
 local function HasEggStockInFrame(itemFrame)
     if not itemFrame then
         return false
@@ -2779,6 +2798,7 @@ local function GetEggStockItem(filterList)
     return nil
 end
 
+-- 3 SHOP GAME EVENTS
 Fn14("Auto Buy Gears", function()
     local cfg = getgenv().ZedHubConfig.MainShopBuy.MainGear
     if not cfg.Active then return end
@@ -2991,6 +3011,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
     end
 end)
 
+-- Window Controls
 MinimizeBtn.MouseButton1Click:Connect(function()
     CloseAllPopupsExcept(nil)
     MainFrame.Visible = false
@@ -3337,17 +3358,6 @@ task.defer(function()
             task.wait(LOOP_INTERVAL_OFF)
         end
     end
-end)
-
--- Scan shop & prevent list di background setelah UI tampil
-task.spawn(function()
-    task.wait(0.4)
-    pcall(RefreshPreventScan)
-    pcall(function()
-        if RefreshSeedScan then RefreshSeedScan() end
-        if RefreshEggScan then RefreshEggScan() end
-        if RefreshGearScan then RefreshGearScan() end
-    end)
 end)
 
 print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + Ancient Arc & AncientTrials + Anti AFK Ready!")
