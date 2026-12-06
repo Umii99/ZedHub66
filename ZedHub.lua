@@ -31,8 +31,8 @@ getgenv().ZedHubConfig = {
     AutoCollect = false,
     AutoSubmit = false,
     AutoRestart = false,
-    ChristmasGiftToken = 1,
-    ChristmasGiftRequirement = {
+    AncientArcToken = 1,
+    AncientArcRequirement = {
         Plants = {},
         Count = nil,
         Variant = nil,
@@ -121,9 +121,9 @@ local enabled = {
 
 local requiredPlantCollectActive = false
 local ancientTrialsCollectActive = false
-local christmasGiftSubmitBusy = false
+local ancientArcSubmitBusy = false
 local ancientTrialsSubmitBusy = false
-local christmasGiftRestartBusy = false
+local ancientArcRestartBusy = false
 local christmasSubmitAllBusy = false
 
 local function IsRequiredPlantCollectActive()
@@ -138,7 +138,7 @@ local function IsAncientTrialsSubmitActive()
     return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AncientTrials and getgenv().ZedHubConfig.AncientTrials.AutoSubmit == true)
 end
 
-local function IsChristmasGiftRestartActive()
+local function IsAncientArcRestartActive()
     return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoRestart == true)
         or (enabled["Auto Restart"] == true)
 end
@@ -850,7 +850,7 @@ local function trialTraits()
     return trialTrs
 end
 
-local function GetChristmasGiftRequiredData()
+local function GetAncientArcRequiredData()
     local names = {}
     local seen = {}
     local reqCount = nil
@@ -907,7 +907,7 @@ local function GetChristmasGiftRequiredData()
     end)
 
     if getgenv().ZedHubConfig then
-        getgenv().ZedHubConfig.ChristmasGiftRequirement = {
+        getgenv().ZedHubConfig.AncientArcRequirement = {
             Plants = names,
             Count = reqCount,
             Variant = reqVariant,
@@ -918,7 +918,7 @@ local function GetChristmasGiftRequiredData()
     return names, reqCount, reqVariant, reqExtra
 end
 
-local function IsChristmasGiftSubmitActive()
+local function IsAncientArcSubmitActive()
     return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoSubmit == true)
         or (enabled["Auto Submit Required Fruit"] == true)
 end
@@ -936,7 +936,7 @@ local function FindCollectRemote()
     return nil
 end
 
-local function FindChristmasGiftSubmitRemote()
+local function FindAncientArcSubmitRemote()
     local found = nil
     pcall(function()
         local eventsRoot = gameEvents:FindFirstChild("Events")
@@ -963,7 +963,7 @@ local function FindChristmasGiftSubmitRemote()
     return found
 end
 
-local function FindChristmasGiftRestartRemote()
+local function FindAncientArcRestartRemote()
     local found = nil
     pcall(function()
         local eventsRoot = gameEvents:FindFirstChild("Events")
@@ -997,51 +997,51 @@ local function FindChristmasGiftRestartRemote()
     return found
 end
 
-local function GetActiveChristmasGiftToken()
-    local cfgToken = getgenv().ZedHubConfig and tonumber(getgenv().ZedHubConfig.ChristmasGiftToken)
+local function GetActiveArcToken()
+    local cfgToken = getgenv().ZedHubConfig and tonumber(getgenv().ZedHubConfig.AncientArcToken)
     if cfgToken and cfgToken >= 1 then
         return cfgToken
     end
     return 1
 end
 
-local function FireChristmasGiftSubmit(submitRemote)
-    if not submitRemote or not submitRemote:IsA("RemoteEvent") or christmasGiftSubmitBusy then
+local function FireAncientArcSubmit(submitRemote)
+    if not submitRemote or not submitRemote:IsA("RemoteEvent") or ancientArcSubmitBusy then
         return false
     end
 
-    christmasGiftSubmitBusy = true
+    ancientArcSubmitBusy = true
     local ok = pcall(function()
-        if not IsChristmasGiftSubmitActive() then
+        if not IsAncientArcSubmitActive() then
             return
         end
         submitRemote:FireServer({
-            Token = GetActiveChristmasGiftToken(),
+            Token = GetActiveArcToken(),
             Mode = "All"
         })
     end)
-    christmasGiftSubmitBusy = false
+    ancientArcSubmitBusy = false
     return ok
 end
 
-local function FireChristmasGiftRestart(restartRemote)
-    if not restartRemote or christmasGiftRestartBusy then
+local function FireAncientArcRestart(restartRemote)
+    if not restartRemote or ancientArcRestartBusy then
         return false
     end
 
-    christmasGiftRestartBusy = true
+    ancientArcRestartBusy = true
     local ok = pcall(function()
-        if not IsChristmasGiftRestartActive() then
+        if not IsAncientArcRestartActive() then
             return
         end
-        local payload = { Token = GetActiveChristmasGiftToken() }
+        local payload = { Token = GetActiveArcToken() }
         if restartRemote:IsA("RemoteFunction") then
             restartRemote:InvokeServer(payload)
         elseif restartRemote:IsA("RemoteEvent") then
             restartRemote:FireServer(payload)
         end
     end)
-    christmasGiftRestartBusy = false
+    ancientArcRestartBusy = false
     return ok
 end
 
@@ -1830,39 +1830,39 @@ local function CreateActionToggle(parentSec, text, callback)
 end
 
 -- === TAB EVENT & SHOP ===
-local SecChristmasGift = CreateAccordionSection(TabEvent, "CHRISTMAST GIFT")
-CreateToggle(SecChristmasGift, "Required Collection Plant", function(state)
+local SecAncientArc = CreateAccordionSection(TabEvent, "ANCIENT ARC")
+CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
     requiredPlantCollectActive = (state == true)
     getgenv().ZedHubConfig.AutoCollect = state
     enabled["Auto Collect Required Fruit"] = state
     if state then
         lt = 0
-        pcall(GetChristmasGiftRequiredData)
+        pcall(GetAncientArcRequiredData)
     end
 end)
-CreateToggle(SecChristmasGift, "Required Submit Plant", function(state)
+CreateToggle(SecAncientArc, "Required Submit Plant", function(state)
     local active = (state == true)
     getgenv().ZedHubConfig.AutoSubmit = active
     enabled["Auto Submit Required Fruit"] = active
     if active then
-        pcall(GetChristmasGiftRequiredData)
-        local submitRemote = FindChristmasGiftSubmitRemote()
+        pcall(GetAncientArcRequiredData)
+        local submitRemote = FindAncientArcSubmitRemote()
         if submitRemote then
             task.spawn(function()
-                pcall(FireChristmasGiftSubmit, submitRemote)
+                pcall(FireAncientArcSubmit, submitRemote)
             end)
         end
     end
 end)
-CreateToggle(SecChristmasGift, "Auto Restart", function(state)
+CreateToggle(SecAncientArc, "Auto Restart", function(state)
     local active = (state == true)
     getgenv().ZedHubConfig.AutoRestart = active
     enabled["Auto Restart"] = active
     if active then
-        local restartRemote = FindChristmasGiftRestartRemote()
+        local restartRemote = FindAncientArcRestartRemote()
         if restartRemote then
             task.spawn(function()
-                pcall(FireChristmasGiftRestart, restartRemote)
+                pcall(FireAncientArcRestart, restartRemote)
             end)
         end
     end
@@ -2544,13 +2544,13 @@ task.spawn(function()
     end
 end)
 
--- LOOP REQUIRED SUBMIT PLANT (CHRISTMAST GIFT)
+-- LOOP REQUIRED SUBMIT PLANT (TIDAK DIUBAH)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
-        if IsChristmasGiftSubmitActive() then
-            local submitRemote = FindChristmasGiftSubmitRemote()
+        if IsAncientArcSubmitActive() then
+            local submitRemote = FindAncientArcSubmitRemote()
             if submitRemote then
-                pcall(FireChristmasGiftSubmit, submitRemote)
+                pcall(FireAncientArcSubmit, submitRemote)
             end
             task.wait(1.5)
         else
@@ -2559,13 +2559,13 @@ task.spawn(function()
     end
 end)
 
--- LOOP AUTO RESTART CHRISTMAST GIFT
+-- LOOP AUTO RESTART ANCIENT ARC
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
-        if IsChristmasGiftRestartActive() then
-            local restartRemote = FindChristmasGiftRestartRemote()
+        if IsAncientArcRestartActive() then
+            local restartRemote = FindAncientArcRestartRemote()
             if restartRemote then
-                pcall(FireChristmasGiftRestart, restartRemote)
+                pcall(FireAncientArcRestart, restartRemote)
             end
             task.wait(1.5)
         else
@@ -3333,3 +3333,31 @@ task.defer(function()
             for _, itemName in ipairs(bellList) do
                 if not IsAutoBuyChristmasEnabled() then break end
                 local clean = tostring(itemName or ""):gsub("^%s*(.-)%s*$", "%1")
+                if clean ~= "" then
+                    for _, s in ipairs(bellShops) do
+                        pcall(function() rem:FireServer(clean, s) end)
+                        task.wait(WAIT_PER_ITEM)
+                    end
+                    LogBoughtItem(clean, "Jingle Bells Shop")
+                end
+            end
+
+            task.wait(WAIT_BEFORE_RETURN)
+            if hrp and hrp.Parent then
+                hrp.CFrame = old
+            end
+        end)
+        busy = false
+    end
+
+    while ScreenGui and ScreenGui.Parent do
+        if IsAutoBuyChristmasEnabled() and not busy then
+            pcall(buySelectedOnce)
+            task.wait(LOOP_INTERVAL_ON)
+        else
+            task.wait(LOOP_INTERVAL_OFF)
+        end
+    end
+end)
+
+print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + Ancient Arc & AncientTrials + Anti AFK Ready!")
