@@ -3444,3 +3444,16 @@ task.defer(function()
             end
         end)
         busy = false
+    end
+
+    while ScreenGui and ScreenGui.Parent do
+        if IsAutoBuyChristmasEnabled() and not busy then
+            pcall(buySelectedOnce)
+            task.wait(LOOP_INTERVAL_ON)
+        else
+            task.wait(LOOP_INTERVAL_OFF)
+        end
+    end
+end)
+
+print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + CHRISTMAST GIFT & Auto Colection Festive Fruit + Anti AFK Ready!")
