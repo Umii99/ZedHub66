@@ -9,10 +9,13 @@ local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local HttpService = game:GetService("HttpService")
 
-local LocalPlayer = Players.LocalPlayer
-local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
+if not PlayerGui then
+    return
+end
 
-local gameEvents = ReplicatedStorage:WaitForChild("GameEvents", 5) or ReplicatedStorage
+local gameEvents = ReplicatedStorage:FindFirstChild("GameEvents") or ReplicatedStorage:WaitForChild("GameEvents", 5) or ReplicatedStorage
 local shop = rawget(getgenv(), "shop") or {}
 local managers2 = rawget(getgenv(), "managers2") or {}
 local fn15 = rawget(getgenv(), "fn15") or function() return false end
@@ -253,6 +256,453 @@ local ShopEggManualItems = {
 }
 
 local popupRainbowGradients = {}
+
+-- =========================================================================
+-- UI INITIALIZATION (DIBUAT PALING AWAL AGAR SELALU MUNCUL)
+-- =========================================================================
+local DahliaBgMain = Color3.fromRGB(42, 16, 68)
+local DahliaBgTop = Color3.fromRGB(30, 10, 50)
+local DahliaBgPanel = Color3.fromRGB(58, 22, 92)
+local DahliaBgRow = Color3.fromRGB(76, 30, 120)
+local DahliaPopupBg = Color3.fromRGB(54, 18, 88)
+local DahliaPopupHeader = Color3.fromRGB(78, 26, 126)
+local DahliaPopupItem = Color3.fromRGB(88, 34, 138)
+local DahliaPopupSelected = Color3.fromRGB(168, 85, 247)
+local DahliaAccentText = Color3.fromRGB(232, 198, 255)
+local DahliaBorderSoft = Color3.fromRGB(192, 132, 252)
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ZedHubStrictUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.DisplayOrder = 999
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.Parent = PlayerGui
+
+local FloatingBtn = Instance.new("TextButton")
+FloatingBtn.Name = "FloatingBtn"
+FloatingBtn.Parent = ScreenGui
+FloatingBtn.BackgroundColor3 = DahliaBgMain
+FloatingBtn.BackgroundTransparency = 0.28
+FloatingBtn.BorderSizePixel = 0
+FloatingBtn.Position = UDim2.new(0, 15, 0, 15)
+FloatingBtn.Size = UDim2.new(0, 126, 0, 40)
+FloatingBtn.Visible = false
+FloatingBtn.ZIndex = 2
+FloatingBtn.Font = Enum.Font.GothamBold
+FloatingBtn.Text = "🪐 ZedHub"
+FloatingBtn.TextColor3 = Color3.fromRGB(250, 242, 255)
+FloatingBtn.TextSize = 15
+Instance.new("UICorner", FloatingBtn).CornerRadius = UDim.new(0, 8)
+
+local FloatingShadow = Instance.new("Frame")
+FloatingShadow.Name = "FloatingShadow"
+FloatingShadow.Parent = ScreenGui
+FloatingShadow.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+FloatingShadow.BackgroundTransparency = 0.65
+FloatingShadow.BorderSizePixel = 0
+FloatingShadow.Position = UDim2.new(0, 11, 0, 11)
+FloatingShadow.Size = UDim2.new(0, FloatingBtn.Size.X.Offset + 8, 0, FloatingBtn.Size.Y.Offset + 8)
+FloatingShadow.Visible = false
+FloatingShadow.ZIndex = 1
+Instance.new("UICorner", FloatingShadow).CornerRadius = UDim.new(0, 11)
+
+local FloatingShadowGradient = Instance.new("UIGradient")
+FloatingShadowGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 70, 70)),
+    ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 190, 50)),
+    ColorSequenceKeypoint.new(0.34, Color3.fromRGB(80, 255, 130)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(50, 190, 255)),
+    ColorSequenceKeypoint.new(0.67, Color3.fromRGB(145, 95, 255)),
+    ColorSequenceKeypoint.new(0.84, Color3.fromRGB(255, 85, 195)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 70)),
+})
+FloatingShadowGradient.Parent = FloatingShadow
+
+local FloatingStroke = Instance.new("UIStroke")
+FloatingStroke.Parent = FloatingBtn
+FloatingStroke.Color = Color3.fromRGB(255, 255, 255)
+FloatingStroke.Thickness = 2
+
+local FloatingStrokeGradient = Instance.new("UIGradient")
+FloatingStrokeGradient.Color = FloatingShadowGradient.Color
+FloatingStrokeGradient.Parent = FloatingStroke
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Parent = ScreenGui
+MainFrame.BackgroundColor3 = DahliaBgMain
+MainFrame.BackgroundTransparency = 0.30
+MainFrame.BorderSizePixel = 0
+MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+MainFrame.Size = UDim2.new(0, 520, 0, 380)
+MainFrame.Visible = true
+MainFrame.ZIndex = 2
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
+
+local RainbowShadow = Instance.new("Frame")
+RainbowShadow.Name = "RainbowShadow"
+RainbowShadow.Parent = ScreenGui
+RainbowShadow.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+RainbowShadow.BackgroundTransparency = 0.65
+RainbowShadow.BorderSizePixel = 0
+RainbowShadow.AnchorPoint = Vector2.new(0.5, 0.5)
+RainbowShadow.Position = MainFrame.Position
+RainbowShadow.Size = UDim2.new(0, MainFrame.Size.X.Offset + 14, 0, MainFrame.Size.Y.Offset + 14)
+RainbowShadow.Visible = true
+RainbowShadow.ZIndex = 1
+Instance.new("UICorner", RainbowShadow).CornerRadius = UDim.new(0, 12)
+
+local RainbowShadowGradient = Instance.new("UIGradient")
+RainbowShadowGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 70, 70)),
+    ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 190, 50)),
+    ColorSequenceKeypoint.new(0.34, Color3.fromRGB(80, 255, 130)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(50, 190, 255)),
+    ColorSequenceKeypoint.new(0.67, Color3.fromRGB(145, 95, 255)),
+    ColorSequenceKeypoint.new(0.84, Color3.fromRGB(255, 85, 195)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 70)),
+})
+RainbowShadowGradient.Parent = RainbowShadow
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Parent = MainFrame
+MainStroke.Color = Color3.fromRGB(255, 255, 255)
+MainStroke.Thickness = 2
+
+local RainbowStrokeGradient = Instance.new("UIGradient")
+RainbowStrokeGradient.Color = RainbowShadowGradient.Color
+RainbowStrokeGradient.Parent = MainStroke
+
+local TopBar = Instance.new("Frame")
+TopBar.Parent = MainFrame
+TopBar.BackgroundColor3 = DahliaBgTop
+TopBar.BackgroundTransparency = 0.25
+TopBar.BorderSizePixel = 0
+TopBar.Size = UDim2.new(1, 0, 0, 32)
+TopBar.ZIndex = 3
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 8)
+
+local Title = Instance.new("TextLabel")
+Title.Parent = TopBar
+Title.BackgroundTransparency = 1
+Title.Position = UDim2.new(0, 12, 0, 0)
+Title.Size = UDim2.new(0, 250, 1, 0)
+Title.Font = Enum.Font.GothamBold
+Title.Text = "🪐 ZedHub  Grow A Garden"
+Title.TextColor3 = Color3.fromRGB(250, 242, 255)
+Title.TextSize = 13
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.ZIndex = 4
+
+local FPSLabel = Instance.new("TextLabel")
+FPSLabel.Parent = TopBar
+FPSLabel.BackgroundColor3 = DahliaBgRow
+FPSLabel.BackgroundTransparency = 0.35
+FPSLabel.Position = UDim2.new(1, -115, 0.5, -10)
+FPSLabel.Size = UDim2.new(0, 48, 0, 20)
+FPSLabel.Font = Enum.Font.GothamMedium
+FPSLabel.Text = "60 FPS"
+FPSLabel.TextColor3 = DahliaAccentText
+FPSLabel.TextSize = 11
+FPSLabel.ZIndex = 4
+Instance.new("UICorner", FPSLabel).CornerRadius = UDim.new(0, 4)
+
+local MinimizeBtn = Instance.new("TextButton")
+MinimizeBtn.Parent = TopBar
+MinimizeBtn.BackgroundColor3 = DahliaBgRow
+MinimizeBtn.BackgroundTransparency = 0.35
+MinimizeBtn.BorderSizePixel = 0
+MinimizeBtn.Position = UDim2.new(1, -58, 0.5, -10)
+MinimizeBtn.Size = UDim2.new(0, 20, 0, 20)
+MinimizeBtn.Font = Enum.Font.GothamBold
+MinimizeBtn.Text = "-"
+MinimizeBtn.TextColor3 = Color3.fromRGB(245, 230, 255)
+MinimizeBtn.TextSize = 15
+MinimizeBtn.ZIndex = 4
+Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(0, 4)
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Parent = TopBar
+CloseBtn.BackgroundColor3 = Color3.fromRGB(219, 39, 119)
+CloseBtn.BackgroundTransparency = 0.2
+CloseBtn.BorderSizePixel = 0
+CloseBtn.Position = UDim2.new(1, -34, 0.5, -10)
+CloseBtn.Size = UDim2.new(0, 20, 0, 20)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.TextSize = 11
+CloseBtn.ZIndex = 4
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 4)
+
+local Body = Instance.new("Frame", MainFrame)
+Body.BackgroundTransparency = 1
+Body.Position = UDim2.new(0, 0, 0, 32)
+Body.Size = UDim2.new(1, 0, 1, -32)
+Body.ZIndex = 3
+
+local Sidebar = Instance.new("ScrollingFrame", Body)
+Sidebar.BackgroundColor3 = DahliaBgPanel
+Sidebar.BackgroundTransparency = 0.42
+Sidebar.BorderSizePixel = 0
+Sidebar.Position = UDim2.new(0, 0, 0, 0)
+Sidebar.Size = UDim2.new(0, 125, 1, -48)
+Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Sidebar.ScrollBarThickness = 2
+Sidebar.ZIndex = 4
+
+local SBLayout = Instance.new("UIListLayout", Sidebar)
+SBLayout.SortOrder = Enum.SortOrder.LayoutOrder
+SBLayout.Padding = UDim.new(0, 4)
+
+local SBPadding = Instance.new("UIPadding", Sidebar)
+SBPadding.PaddingTop = UDim.new(0, 4)
+SBPadding.PaddingLeft = UDim.new(0, 3)
+SBPadding.PaddingRight = UDim.new(0, 3)
+
+local UserBox = Instance.new("Frame", Body)
+UserBox.BackgroundColor3 = DahliaBgPanel
+UserBox.BackgroundTransparency = 0.38
+UserBox.BorderSizePixel = 0
+UserBox.Size = UDim2.new(0, 119, 0, 42)
+UserBox.Position = UDim2.new(0, 3, 1, -45)
+UserBox.ZIndex = 5
+Instance.new("UICorner", UserBox).CornerRadius = UDim.new(0, 5)
+
+local playerName = LocalPlayer and LocalPlayer.Name or "Player"
+local playerDisplay = LocalPlayer and LocalPlayer.DisplayName or playerName
+
+local UserTxt = Instance.new("TextLabel", UserBox)
+UserTxt.BackgroundTransparency = 1
+UserTxt.Position = UDim2.new(0, 6, 0, 0)
+UserTxt.Size = UDim2.new(1, -10, 1, 0)
+UserTxt.Font = Enum.Font.GothamBold
+UserTxt.Text = "👤 " .. playerDisplay .. "\n@" .. playerName
+UserTxt.TextColor3 = DahliaAccentText
+UserTxt.TextSize = 10.5
+UserTxt.TextXAlignment = Enum.TextXAlignment.Left
+UserTxt.TextTruncate = Enum.TextTruncate.AtEnd
+UserTxt.ZIndex = 6
+
+local ContentHolder = Instance.new("Frame", Body)
+ContentHolder.BackgroundColor3 = DahliaBgMain
+ContentHolder.BackgroundTransparency = 0.65
+ContentHolder.BorderSizePixel = 0
+ContentHolder.Position = UDim2.new(0, 130, 0, 0)
+ContentHolder.Size = UDim2.new(1, -130, 1, 0)
+ContentHolder.ZIndex = 4
+
+local allTabButtons = {}
+local allTabPages = {}
+
+local function CreateTab(tabName)
+    local Page = Instance.new("ScrollingFrame", ContentHolder)
+    Page.Name = tabName .. "Page"
+    Page.BackgroundTransparency = 1
+    Page.Position = UDim2.new(0, 0, 0, 4)
+    Page.Size = UDim2.new(1, -8, 1, -4)
+    Page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    Page.ScrollBarThickness = 3
+    Page.Visible = false
+    Page.ZIndex = 5
+
+    local PLayout = Instance.new("UIListLayout", Page)
+    PLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    PLayout.Padding = UDim.new(0, 6)
+
+    local TabBtn = Instance.new("TextButton", Sidebar)
+    TabBtn.BackgroundColor3 = DahliaBgRow
+    TabBtn.BackgroundTransparency = 0.45
+    TabBtn.BorderSizePixel = 0
+    TabBtn.Size = UDim2.new(1, 0, 0, 32)
+    TabBtn.Font = Enum.Font.GothamBold
+    TabBtn.Text = "  " .. tabName
+    TabBtn.TextColor3 = DahliaAccentText
+    TabBtn.TextSize = 13
+    TabBtn.TextXAlignment = Enum.TextXAlignment.Left
+    TabBtn.ZIndex = 5
+    Instance.new("UICorner", TabBtn).CornerRadius = UDim.new(0, 5)
+
+    local TabStroke = Instance.new("UIStroke", TabBtn)
+    TabStroke.Color = DahliaBorderSoft
+    TabStroke.Transparency = 1
+
+    table.insert(allTabButtons, {Btn = TabBtn, Stroke = TabStroke, Page = Page})
+    table.insert(allTabPages, Page)
+
+    TabBtn.MouseButton1Click:Connect(function()
+        for _, entry in ipairs(allTabButtons) do
+            entry.Btn.BackgroundColor3 = DahliaBgRow
+            entry.Btn.BackgroundTransparency = 0.45
+            entry.Btn.TextColor3 = DahliaAccentText
+            entry.Stroke.Transparency = 1
+        end
+
+        for _, p in ipairs(allTabPages) do
+            p.Visible = false
+        end
+
+        Page.Visible = true
+        TabBtn.BackgroundColor3 = Color3.fromRGB(139, 52, 212)
+        TabBtn.BackgroundTransparency = 0.25
+        TabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        TabStroke.Transparency = 0.1
+    end)
+
+    if #allTabPages == 1 then
+        Page.Visible = true
+        TabBtn.BackgroundColor3 = Color3.fromRGB(139, 52, 212)
+        TabBtn.BackgroundTransparency = 0.25
+        TabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        TabStroke.Transparency = 0.1
+    end
+
+    return Page
+end
+
+local TabInfo = CreateTab("Info")
+local TabEvent = CreateTab("Event")
+local TabShop = CreateTab("Shop")
+local TabSelling = CreateTab("Auto Selling")
+local TabSettings = CreateTab("Settings")
+
+local function CreateAccordionSection(parent, titleText)
+    local sec = Instance.new("Frame", parent)
+    sec.BackgroundColor3 = DahliaBgPanel
+    sec.BackgroundTransparency = 0.36
+    sec.BorderSizePixel = 0
+    sec.Size = UDim2.new(1, 0, 0, 0)
+    sec.AutomaticSize = Enum.AutomaticSize.Y
+    sec.ZIndex = 6
+    Instance.new("UICorner", sec).CornerRadius = UDim.new(0, 5)
+
+    local stroke = Instance.new("UIStroke", sec)
+    stroke.Color = DahliaBorderSoft
+    stroke.Transparency = 0.45
+
+    local mainLayout = Instance.new("UIListLayout", sec)
+    mainLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    mainLayout.Padding = UDim.new(0, 6)
+
+    local headerBtn = Instance.new("TextButton", sec)
+    headerBtn.BackgroundTransparency = 1
+    headerBtn.Size = UDim2.new(1, 0, 0, 32)
+    headerBtn.Font = Enum.Font.GothamBold
+    headerBtn.Text = "  🔹 " .. titleText
+    headerBtn.TextColor3 = DahliaAccentText
+    headerBtn.TextSize = 15
+    headerBtn.TextXAlignment = Enum.TextXAlignment.Left
+    headerBtn.ZIndex = 7
+
+    local chevron = Instance.new("TextLabel", headerBtn)
+    chevron.BackgroundTransparency = 1
+    chevron.Position = UDim2.new(1, -22, 0, 0)
+    chevron.Size = UDim2.new(0, 18, 1, 0)
+    chevron.Font = Enum.Font.GothamBold
+    chevron.Text = "▲"
+    chevron.TextColor3 = DahliaAccentText
+    chevron.TextSize = 12
+    chevron.ZIndex = 7
+
+    local container = Instance.new("Frame", sec)
+    container.BackgroundTransparency = 1
+    container.Size = UDim2.new(1, 0, 0, 0)
+    container.AutomaticSize = Enum.AutomaticSize.Y
+    container.ClipsDescendants = true
+    container.ZIndex = 6
+
+    local containerLayout = Instance.new("UIListLayout", container)
+    containerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    containerLayout.Padding = UDim.new(0, 6)
+
+    local padding = Instance.new("UIPadding", container)
+    padding.PaddingBottom = UDim.new(0, 6)
+    padding.PaddingLeft = UDim.new(0, 6)
+    padding.PaddingRight = UDim.new(0, 6)
+
+    local isOpen = true
+    headerBtn.MouseButton1Click:Connect(function()
+        isOpen = not isOpen
+        container.Visible = isOpen
+        chevron.Text = isOpen and "▲" or "▼"
+    end)
+
+    return container
+end
+
+local function CreateToggle(parentSec, text, callback)
+    local row = Instance.new("TextButton", parentSec)
+    row.BackgroundColor3 = DahliaBgRow
+    row.BackgroundTransparency = 0.42
+    row.BorderSizePixel = 0
+    row.Size = UDim2.new(1, 0, 0, 28)
+    row.AutoButtonColor = false
+    row.Font = Enum.Font.GothamBold
+    row.Text = "    " .. text
+    row.TextColor3 = Color3.fromRGB(252, 245, 255)
+    row.TextSize = 13.5
+    row.TextXAlignment = Enum.TextXAlignment.Left
+    row.ZIndex = 7
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 4)
+
+    local pill = Instance.new("Frame", row)
+    pill.BackgroundColor3 = DahliaBgTop
+    pill.BackgroundTransparency = 0.25
+    pill.BorderSizePixel = 0
+    pill.Position = UDim2.new(1, -42, 0.5, -8)
+    pill.Size = UDim2.new(0, 36, 0, 16)
+    pill.ZIndex = 8
+    local pillCorner = Instance.new("UICorner", pill)
+    pillCorner.CornerRadius = UDim.new(1, 0)
+
+    local knob = Instance.new("Frame", pill)
+    knob.BackgroundColor3 = Color3.fromRGB(216, 180, 254)
+    knob.BorderSizePixel = 0
+    knob.Position = UDim2.new(0, 2, 0.5, -6)
+    knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.ZIndex = 9
+    local knobCorner = Instance.new("UICorner", knob)
+    knobCorner.CornerRadius = UDim.new(1, 0)
+
+    local state = false
+    row.MouseButton1Click:Connect(function()
+        state = not state
+        if state then
+            pill.BackgroundColor3 = Color3.fromRGB(192, 132, 252)
+            pill.BackgroundTransparency = 0.1
+            knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            knob.Position = UDim2.new(1, -14, 0.5, -6)
+        else
+            pill.BackgroundColor3 = DahliaBgTop
+            pill.BackgroundTransparency = 0.25
+            knob.BackgroundColor3 = Color3.fromRGB(216, 180, 254)
+            knob.Position = UDim2.new(0, 2, 0.5, -6)
+        end
+        if callback then callback(state) end
+    end)
+    return row
+end
+
+local activePopups = {}
+
+local function IsPointInGui(guiObj, pos)
+    if not guiObj or not guiObj.Visible then return false end
+    local absPos = guiObj.AbsolutePosition
+    local absSize = guiObj.AbsoluteSize
+    return pos.X >= absPos.X and pos.X <= (absPos.X + absSize.X)
+       and pos.Y >= absPos.Y and pos.Y <= (absPos.Y + absSize.Y)
+end
+
+local function CloseAllPopupsExcept(exceptEntry)
+    for _, entry in ipairs(activePopups) do
+        if entry ~= exceptEntry and entry.IsOpen() then
+            entry.Close()
+        end
+    end
+end
 
 -- =========================================================================
 -- HELPER & SCANNER (FILTER KHUSUS SEED / EGG / GEAR)
@@ -594,30 +1044,21 @@ local function IsAutoBuyChristmasEnabled()
         or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.Active == true)
 end
 
-local scannedFruits = {}
-local scannedMutations = {}
+local scannedFruits = {
+    "Golden Peach", "Meyer Lemon", "Carnival Pumpkin", "Kniphofia", "Turnip",
+    "Parsley", "Aurum Spire", "Alien Apple", "Elder Strawberry", "Crimson Thorn",
+    "Octobloom", "Zinkle", "Dragon Fruit", "Ember Lily", "Sugar Apple", "Burning Bud",
+    "Giant Pinecone", "Romanesco", "Carrot", "Strawberry", "Blueberry", "Tomato",
+    "Watermelon", "Pumpkin", "Apple", "Grape", "Cactus"
+}
+
+local scannedMutations = {
+    "Gigantic", "Golden", "Rainbow", "Shocked", "Frozen", "Glossy",
+    "Wet", "Chilled", "Sandy", "Pollinated", "Bloodlit", "Eclipsed", "Aurora", "Celestial", "Dawnbound"
+}
 local scannedVariants = {"Normal", "Silver", "Gold", "Rainbow"}
 
 local function RefreshPreventScan()
-    table.clear(scannedFruits)
-
-    pcall(function()
-        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
-            if obj:IsA("ModuleScript") and (obj.Name:find("Crop") or obj.Name:find("Fruit")) then
-                local success, data = pcall(require, obj)
-                if success and type(data) == "table" then
-                    for key, _ in pairs(data) do
-                        if type(key) == "string" and not key:find("Frame") and not key:find("UI") and #key > 2 then
-                            if not table.find(scannedFruits, key) then
-                                table.insert(scannedFruits, key)
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end)
-
     pcall(function()
         local backpack = LocalPlayer:FindFirstChild("Backpack")
         if backpack then
@@ -631,24 +1072,7 @@ local function RefreshPreventScan()
             end
         end
     end)
-
-    if #scannedFruits == 0 then
-        scannedFruits = {
-            "Golden Peach", "Meyer Lemon", "Carnival Pumpkin", "Kniphofia", "Turnip",
-            "Parsley", "Aurum Spire", "Alien Apple", "Elder Strawberry", "Crimson Thorn",
-            "Octobloom", "Zinkle", "Dragon Fruit", "Ember Lily", "Sugar Apple", "Burning Bud",
-            "Giant Pinecone", "Romanesco", "Carrot", "Strawberry", "Blueberry", "Tomato",
-            "Watermelon", "Pumpkin", "Apple", "Grape", "Cactus"
-        }
-    end
-
-    scannedMutations = {
-        "Gigantic", "Golden", "Rainbow", "Shocked", "Frozen", "Glossy",
-        "Wet", "Chilled", "Sandy", "Pollinated", "Bloodlit", "Eclipsed", "Aurora", "Celestial", "Dawnbound"
-    }
 end
-
-RefreshPreventScan()
 
 local function ShouldPreventItem(tool)
     if not enabled["Enable Prevent Mode"] then return false end
@@ -746,14 +1170,6 @@ sellFunction = tbl6
 local tf = nil
 local function maxInv()
     if not tf and type(ToolFunction) == "table" and type(ToolFunction.IsMaxInventory) == "function" then tf = ToolFunction end
-    if not tf and type(getnilinstances) == "function" then
-        for _, x in ipairs(getnilinstances()) do
-            if x:IsA("ModuleScript") and x.Name:lower():find("toolfunction", 1, true) then
-                local ok, r = pcall(require, x)
-                if ok and type(r) == "table" and type(r.IsMaxInventory) == "function" then tf = r break end
-            end
-        end
-    end
     return tf and select(2, pcall(tf.IsMaxInventory)) == true
 end
 
@@ -1123,449 +1539,6 @@ local function FireAncientTrialsSubmit(submitRemote)
     return ok
 end
 
--- =========================================================================
--- UI INITIALIZATION (PURPLE DAHLIA TRANSPARENT - SPEED HUB GLASS STYLE)
--- =========================================================================
-local DahliaBgMain = Color3.fromRGB(42, 16, 68)
-local DahliaBgTop = Color3.fromRGB(30, 10, 50)
-local DahliaBgPanel = Color3.fromRGB(58, 22, 92)
-local DahliaBgRow = Color3.fromRGB(76, 30, 120)
-local DahliaPopupBg = Color3.fromRGB(54, 18, 88)
-local DahliaPopupHeader = Color3.fromRGB(78, 26, 126)
-local DahliaPopupItem = Color3.fromRGB(88, 34, 138)
-local DahliaPopupSelected = Color3.fromRGB(168, 85, 247)
-local DahliaAccentText = Color3.fromRGB(232, 198, 255)
-local DahliaBorderSoft = Color3.fromRGB(192, 132, 252)
-
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "ZedHubStrictUI"
-ScreenGui.ResetOnSpawn = false
-ScreenGui.Parent = PlayerGui
-
-local FloatingBtn = Instance.new("TextButton")
-FloatingBtn.Name = "FloatingBtn"
-FloatingBtn.Parent = ScreenGui
-FloatingBtn.BackgroundColor3 = DahliaBgMain
-FloatingBtn.BackgroundTransparency = 0.28
-FloatingBtn.BorderSizePixel = 0
-FloatingBtn.Position = UDim2.new(0, 15, 0, 15)
-FloatingBtn.Size = UDim2.new(0, 126, 0, 40)
-FloatingBtn.Visible = false
-FloatingBtn.ZIndex = 2
-FloatingBtn.Font = Enum.Font.GothamBold
-FloatingBtn.Text = "🪐 ZedHub"
-FloatingBtn.TextColor3 = Color3.fromRGB(250, 242, 255)
-FloatingBtn.TextSize = 15
-Instance.new("UICorner", FloatingBtn).CornerRadius = UDim.new(0, 8)
-
-local FloatingShadow = Instance.new("Frame")
-FloatingShadow.Name = "FloatingShadow"
-FloatingShadow.Parent = ScreenGui
-FloatingShadow.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-FloatingShadow.BackgroundTransparency = 0.65
-FloatingShadow.BorderSizePixel = 0
-FloatingShadow.Position = UDim2.new(0, 11, 0, 11)
-FloatingShadow.Size = UDim2.new(0, FloatingBtn.Size.X.Offset + 8, 0, FloatingBtn.Size.Y.Offset + 8)
-FloatingShadow.Visible = false
-FloatingShadow.ZIndex = 1
-Instance.new("UICorner", FloatingShadow).CornerRadius = UDim.new(0, 11)
-
-local FloatingShadowGradient = Instance.new("UIGradient")
-FloatingShadowGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 70, 70)),
-    ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 190, 50)),
-    ColorSequenceKeypoint.new(0.34, Color3.fromRGB(80, 255, 130)),
-    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(50, 190, 255)),
-    ColorSequenceKeypoint.new(0.67, Color3.fromRGB(145, 95, 255)),
-    ColorSequenceKeypoint.new(0.84, Color3.fromRGB(255, 85, 195)),
-    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 70)),
-})
-FloatingShadowGradient.Parent = FloatingShadow
-
-local FloatingStroke = Instance.new("UIStroke")
-FloatingStroke.Parent = FloatingBtn
-FloatingStroke.Color = Color3.fromRGB(255, 255, 255)
-FloatingStroke.Thickness = 2
-
-local FloatingStrokeGradient = Instance.new("UIGradient")
-FloatingStrokeGradient.Color = FloatingShadowGradient.Color
-FloatingStrokeGradient.Parent = FloatingStroke
-
-local MainFrame = Instance.new("Frame")
-MainFrame.Name = "MainFrame"
-MainFrame.Parent = ScreenGui
-MainFrame.BackgroundColor3 = DahliaBgMain
-MainFrame.BackgroundTransparency = 0.30
-MainFrame.BorderSizePixel = 0
-MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-MainFrame.Size = UDim2.new(0, 520, 0, 380)
-MainFrame.ZIndex = 2
-Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
-
-local RainbowShadow = Instance.new("Frame")
-RainbowShadow.Name = "RainbowShadow"
-RainbowShadow.Parent = ScreenGui
-RainbowShadow.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-RainbowShadow.BackgroundTransparency = 0.65
-RainbowShadow.BorderSizePixel = 0
-RainbowShadow.AnchorPoint = Vector2.new(0.5, 0.5)
-RainbowShadow.Position = MainFrame.Position
-RainbowShadow.Size = UDim2.new(0, MainFrame.Size.X.Offset + 14, 0, MainFrame.Size.Y.Offset + 14)
-RainbowShadow.ZIndex = 1
-Instance.new("UICorner", RainbowShadow).CornerRadius = UDim.new(0, 12)
-
-local RainbowShadowGradient = Instance.new("UIGradient")
-RainbowShadowGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 70, 70)),
-    ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 190, 50)),
-    ColorSequenceKeypoint.new(0.34, Color3.fromRGB(80, 255, 130)),
-    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(50, 190, 255)),
-    ColorSequenceKeypoint.new(0.67, Color3.fromRGB(145, 95, 255)),
-    ColorSequenceKeypoint.new(0.84, Color3.fromRGB(255, 85, 195)),
-    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 70)),
-})
-RainbowShadowGradient.Parent = RainbowShadow
-
-local MainStroke = Instance.new("UIStroke")
-MainStroke.Parent = MainFrame
-MainStroke.Color = Color3.fromRGB(255, 255, 255)
-MainStroke.Thickness = 2
-
-local RainbowStrokeGradient = Instance.new("UIGradient")
-RainbowStrokeGradient.Color = RainbowShadowGradient.Color
-RainbowStrokeGradient.Parent = MainStroke
-
-local TopBar = Instance.new("Frame")
-TopBar.Parent = MainFrame
-TopBar.BackgroundColor3 = DahliaBgTop
-TopBar.BackgroundTransparency = 0.25
-TopBar.BorderSizePixel = 0
-TopBar.Size = UDim2.new(1, 0, 0, 32)
-TopBar.ZIndex = 3
-Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 8)
-
-local Title = Instance.new("TextLabel")
-Title.Parent = TopBar
-Title.BackgroundTransparency = 1
-Title.Position = UDim2.new(0, 12, 0, 0)
-Title.Size = UDim2.new(0, 250, 1, 0)
-Title.Font = Enum.Font.GothamBold
-Title.Text = "🪐 ZedHub  Grow A Garden"
-Title.TextColor3 = Color3.fromRGB(250, 242, 255)
-Title.TextSize = 13
-Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.ZIndex = 4
-
-local FPSLabel = Instance.new("TextLabel")
-FPSLabel.Parent = TopBar
-FPSLabel.BackgroundColor3 = DahliaBgRow
-FPSLabel.BackgroundTransparency = 0.35
-FPSLabel.Position = UDim2.new(1, -115, 0.5, -10)
-FPSLabel.Size = UDim2.new(0, 48, 0, 20)
-FPSLabel.Font = Enum.Font.GothamMedium
-FPSLabel.Text = "60 FPS"
-FPSLabel.TextColor3 = DahliaAccentText
-FPSLabel.TextSize = 11
-FPSLabel.ZIndex = 4
-Instance.new("UICorner", FPSLabel).CornerRadius = UDim.new(0, 4)
-
-local MinimizeBtn = Instance.new("TextButton")
-MinimizeBtn.Parent = TopBar
-MinimizeBtn.BackgroundColor3 = DahliaBgRow
-MinimizeBtn.BackgroundTransparency = 0.35
-MinimizeBtn.BorderSizePixel = 0
-MinimizeBtn.Position = UDim2.new(1, -58, 0.5, -10)
-MinimizeBtn.Size = UDim2.new(0, 20, 0, 20)
-MinimizeBtn.Font = Enum.Font.GothamBold
-MinimizeBtn.Text = "-"
-MinimizeBtn.TextColor3 = Color3.fromRGB(245, 230, 255)
-MinimizeBtn.TextSize = 15
-MinimizeBtn.ZIndex = 4
-Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(0, 4)
-
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Parent = TopBar
-CloseBtn.BackgroundColor3 = Color3.fromRGB(219, 39, 119)
-CloseBtn.BackgroundTransparency = 0.2
-CloseBtn.BorderSizePixel = 0
-CloseBtn.Position = UDim2.new(1, -34, 0.5, -10)
-CloseBtn.Size = UDim2.new(0, 20, 0, 20)
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.Text = "X"
-CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-CloseBtn.TextSize = 11
-CloseBtn.ZIndex = 4
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 4)
-
-local Body = Instance.new("Frame", MainFrame)
-Body.BackgroundTransparency = 1
-Body.Position = UDim2.new(0, 0, 0, 32)
-Body.Size = UDim2.new(1, 0, 1, -32)
-Body.ZIndex = 3
-
-local Sidebar = Instance.new("ScrollingFrame", Body)
-Sidebar.BackgroundColor3 = DahliaBgPanel
-Sidebar.BackgroundTransparency = 0.42
-Sidebar.BorderSizePixel = 0
-Sidebar.Position = UDim2.new(0, 0, 0, 0)
-Sidebar.Size = UDim2.new(0, 125, 1, -48)
-Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
-Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
-Sidebar.ScrollBarThickness = 2
-Sidebar.ZIndex = 4
-
-local SBLayout = Instance.new("UIListLayout", Sidebar)
-SBLayout.SortOrder = Enum.SortOrder.LayoutOrder
-SBLayout.Padding = UDim.new(0, 4)
-
-local SBPadding = Instance.new("UIPadding", Sidebar)
-SBPadding.PaddingTop = UDim.new(0, 4)
-SBPadding.PaddingLeft = UDim.new(0, 3)
-SBPadding.PaddingRight = UDim.new(0, 3)
-
-local UserBox = Instance.new("Frame", Body)
-UserBox.BackgroundColor3 = DahliaBgPanel
-UserBox.BackgroundTransparency = 0.38
-UserBox.BorderSizePixel = 0
-UserBox.Size = UDim2.new(0, 119, 0, 42)
-UserBox.Position = UDim2.new(0, 3, 1, -45)
-UserBox.ZIndex = 5
-Instance.new("UICorner", UserBox).CornerRadius = UDim.new(0, 5)
-
-local playerName = LocalPlayer and LocalPlayer.Name or "Player"
-local playerDisplay = LocalPlayer and LocalPlayer.DisplayName or playerName
-
-local UserTxt = Instance.new("TextLabel", UserBox)
-UserTxt.BackgroundTransparency = 1
-UserTxt.Position = UDim2.new(0, 6, 0, 0)
-UserTxt.Size = UDim2.new(1, -10, 1, 0)
-UserTxt.Font = Enum.Font.GothamBold
-UserTxt.Text = "👤 " .. playerDisplay .. "\n@" .. playerName
-UserTxt.TextColor3 = DahliaAccentText
-UserTxt.TextSize = 10.5
-UserTxt.TextXAlignment = Enum.TextXAlignment.Left
-UserTxt.TextTruncate = Enum.TextTruncate.AtEnd
-UserTxt.ZIndex = 6
-
-local ContentHolder = Instance.new("Frame", Body)
-ContentHolder.BackgroundColor3 = DahliaBgMain
-ContentHolder.BackgroundTransparency = 0.65
-ContentHolder.BorderSizePixel = 0
-ContentHolder.Position = UDim2.new(0, 130, 0, 0)
-ContentHolder.Size = UDim2.new(1, -130, 1, 0)
-ContentHolder.ZIndex = 4
-
-local allTabButtons = {}
-local allTabPages = {}
-
-local function CreateTab(tabName)
-    local Page = Instance.new("ScrollingFrame", ContentHolder)
-    Page.Name = tabName .. "Page"
-    Page.BackgroundTransparency = 1
-    Page.Position = UDim2.new(0, 0, 0, 4)
-    Page.Size = UDim2.new(1, -8, 1, -4)
-    Page.CanvasSize = UDim2.new(0, 0, 0, 0)
-    Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    Page.ScrollBarThickness = 3
-    Page.Visible = false
-    Page.ZIndex = 5
-
-    local PLayout = Instance.new("UIListLayout", Page)
-    PLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    PLayout.Padding = UDim.new(0, 6)
-
-    local TabBtn = Instance.new("TextButton", Sidebar)
-    TabBtn.BackgroundColor3 = DahliaBgRow
-    TabBtn.BackgroundTransparency = 0.45
-    TabBtn.BorderSizePixel = 0
-    TabBtn.Size = UDim2.new(1, 0, 0, 32)
-    TabBtn.Font = Enum.Font.GothamBold
-    TabBtn.Text = "  " .. tabName
-    TabBtn.TextColor3 = DahliaAccentText
-    TabBtn.TextSize = 13
-    TabBtn.TextXAlignment = Enum.TextXAlignment.Left
-    TabBtn.ZIndex = 5
-    Instance.new("UICorner", TabBtn).CornerRadius = UDim.new(0, 5)
-
-    local TabStroke = Instance.new("UIStroke", TabBtn)
-    TabStroke.Color = DahliaBorderSoft
-    TabStroke.Transparency = 1
-
-    table.insert(allTabButtons, {Btn = TabBtn, Stroke = TabStroke, Page = Page})
-    table.insert(allTabPages, Page)
-
-    TabBtn.MouseButton1Click:Connect(function()
-        for _, entry in ipairs(allTabButtons) do
-            entry.Btn.BackgroundColor3 = DahliaBgRow
-            entry.Btn.BackgroundTransparency = 0.45
-            entry.Btn.TextColor3 = DahliaAccentText
-            entry.Stroke.Transparency = 1
-        end
-
-        for _, p in ipairs(allTabPages) do
-            p.Visible = false
-        end
-
-        Page.Visible = true
-        TabBtn.BackgroundColor3 = Color3.fromRGB(139, 52, 212)
-        TabBtn.BackgroundTransparency = 0.25
-        TabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-        TabStroke.Transparency = 0.1
-    end)
-
-    if #allTabPages == 1 then
-        Page.Visible = true
-        TabBtn.BackgroundColor3 = Color3.fromRGB(139, 52, 212)
-        TabBtn.BackgroundTransparency = 0.25
-        TabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-        TabStroke.Transparency = 0.1
-    end
-
-    return Page
-end
-
-local TabInfo = CreateTab("Info")
-local TabEvent = CreateTab("Event")
-local TabShop = CreateTab("Shop")
-local TabSelling = CreateTab("Auto Selling")
-local TabSettings = CreateTab("Settings")
-
-local function CreateAccordionSection(parent, titleText)
-    local sec = Instance.new("Frame", parent)
-    sec.BackgroundColor3 = DahliaBgPanel
-    sec.BackgroundTransparency = 0.36
-    sec.BorderSizePixel = 0
-    sec.Size = UDim2.new(1, 0, 0, 0)
-    sec.AutomaticSize = Enum.AutomaticSize.Y
-    sec.ZIndex = 6
-    Instance.new("UICorner", sec).CornerRadius = UDim.new(0, 5)
-
-    local stroke = Instance.new("UIStroke", sec)
-    stroke.Color = DahliaBorderSoft
-    stroke.Transparency = 0.45
-
-    local mainLayout = Instance.new("UIListLayout", sec)
-    mainLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    mainLayout.Padding = UDim.new(0, 6)
-
-    local headerBtn = Instance.new("TextButton", sec)
-    headerBtn.BackgroundTransparency = 1
-    headerBtn.Size = UDim2.new(1, 0, 0, 32)
-    headerBtn.Font = Enum.Font.GothamBold
-    headerBtn.Text = "  🔹 " .. titleText
-    headerBtn.TextColor3 = DahliaAccentText
-    headerBtn.TextSize = 15
-    headerBtn.TextXAlignment = Enum.TextXAlignment.Left
-    headerBtn.ZIndex = 7
-
-    local chevron = Instance.new("TextLabel", headerBtn)
-    chevron.BackgroundTransparency = 1
-    chevron.Position = UDim2.new(1, -22, 0, 0)
-    chevron.Size = UDim2.new(0, 18, 1, 0)
-    chevron.Font = Enum.Font.GothamBold
-    chevron.Text = "▲"
-    chevron.TextColor3 = DahliaAccentText
-    chevron.TextSize = 12
-    chevron.ZIndex = 7
-
-    local container = Instance.new("Frame", sec)
-    container.BackgroundTransparency = 1
-    container.Size = UDim2.new(1, 0, 0, 0)
-    container.AutomaticSize = Enum.AutomaticSize.Y
-    container.ClipsDescendants = true
-    container.ZIndex = 6
-
-    local containerLayout = Instance.new("UIListLayout", container)
-    containerLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    containerLayout.Padding = UDim.new(0, 6)
-
-    local padding = Instance.new("UIPadding", container)
-    padding.PaddingBottom = UDim.new(0, 6)
-    padding.PaddingLeft = UDim.new(0, 6)
-    padding.PaddingRight = UDim.new(0, 6)
-
-    local isOpen = true
-    headerBtn.MouseButton1Click:Connect(function()
-        isOpen = not isOpen
-        container.Visible = isOpen
-        chevron.Text = isOpen and "▲" or "▼"
-    end)
-
-    return container
-end
-
-local function CreateToggle(parentSec, text, callback)
-    local row = Instance.new("TextButton", parentSec)
-    row.BackgroundColor3 = DahliaBgRow
-    row.BackgroundTransparency = 0.42
-    row.BorderSizePixel = 0
-    row.Size = UDim2.new(1, 0, 0, 28)
-    row.AutoButtonColor = false
-    row.Font = Enum.Font.GothamBold
-    row.Text = "    " .. text
-    row.TextColor3 = Color3.fromRGB(252, 245, 255)
-    row.TextSize = 13.5
-    row.TextXAlignment = Enum.TextXAlignment.Left
-    row.ZIndex = 7
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 4)
-
-    local pill = Instance.new("Frame", row)
-    pill.BackgroundColor3 = DahliaBgTop
-    pill.BackgroundTransparency = 0.25
-    pill.BorderSizePixel = 0
-    pill.Position = UDim2.new(1, -42, 0.5, -8)
-    pill.Size = UDim2.new(0, 36, 0, 16)
-    pill.ZIndex = 8
-    local pillCorner = Instance.new("UICorner", pill)
-    pillCorner.CornerRadius = UDim.new(1, 0)
-
-    local knob = Instance.new("Frame", pill)
-    knob.BackgroundColor3 = Color3.fromRGB(216, 180, 254)
-    knob.BorderSizePixel = 0
-    knob.Position = UDim2.new(0, 2, 0.5, -6)
-    knob.Size = UDim2.new(0, 12, 0, 12)
-    knob.ZIndex = 9
-    local knobCorner = Instance.new("UICorner", knob)
-    knobCorner.CornerRadius = UDim.new(1, 0)
-
-    local state = false
-    row.MouseButton1Click:Connect(function()
-        state = not state
-        if state then
-            pill.BackgroundColor3 = Color3.fromRGB(192, 132, 252)
-            pill.BackgroundTransparency = 0.1
-            knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-            knob.Position = UDim2.new(1, -14, 0.5, -6)
-        else
-            pill.BackgroundColor3 = DahliaBgTop
-            pill.BackgroundTransparency = 0.25
-            knob.BackgroundColor3 = Color3.fromRGB(216, 180, 254)
-            knob.Position = UDim2.new(0, 2, 0.5, -6)
-        end
-        if callback then callback(state) end
-    end)
-    return row
-end
-
-local activePopups = {}
-
-local function IsPointInGui(guiObj, pos)
-    if not guiObj or not guiObj.Visible then return false end
-    local absPos = guiObj.AbsolutePosition
-    local absSize = guiObj.AbsoluteSize
-    return pos.X >= absPos.X and pos.X <= (absPos.X + absSize.X)
-       and pos.Y >= absPos.Y and pos.Y <= (absPos.Y + absSize.Y)
-end
-
-local function CloseAllPopupsExcept(exceptEntry)
-    for _, entry in ipairs(activePopups) do
-        if entry ~= exceptEntry and entry.IsOpen() then
-            entry.Close()
-        end
-    end
-end
-
 local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsChanged, shopGuiName, scanMode, disableScan)
     local dropFrame = Instance.new("Frame", parentSec)
     dropFrame.BackgroundColor3 = DahliaBgPanel
@@ -1771,7 +1744,7 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
         return listData
     end
 
-    refreshScan()
+    rebuildList(itemsTable)
     searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
 
     local isListOpen = false
@@ -2008,14 +1981,6 @@ local _, RefreshGearScan = CreateSelectedDropdown(SecShopGear, "Shop Gear List",
 end, "Gear_Shop", "gear")
 CreateActionToggle(SecShopGear, "Auto Buy (Selected)", function(state) SetShopFlag("MainGear", "Active", state) end)
 CreateActionToggle(SecShopGear, "Auto Buy All", function(state) SetShopFlag("MainGear", "BuyAll", state) end)
-
-task.defer(function()
-    pcall(function()
-        if RefreshSeedScan then RefreshSeedScan() end
-        if RefreshEggScan then RefreshEggScan() end
-        if RefreshGearScan then RefreshGearScan() end
-    end)
-end)
 
 -- === TAB AUTO SELLING & PREVENT MODE ===
 local SecSell = CreateAccordionSection(TabSelling, "AUTO SELLING")
@@ -2740,7 +2705,6 @@ local function GetActiveShopModule()
     }
 end
 
--- PERBAIKAN KHUSUS SHOP EGG (PETSHOP_UI)
 local function HasEggStockInFrame(itemFrame)
     if not itemFrame then
         return false
@@ -2815,7 +2779,6 @@ local function GetEggStockItem(filterList)
     return nil
 end
 
--- 3 SHOP GAME EVENTS
 Fn14("Auto Buy Gears", function()
     local cfg = getgenv().ZedHubConfig.MainShopBuy.MainGear
     if not cfg.Active then return end
@@ -3028,7 +2991,6 @@ RunService.RenderStepped:Connect(function(deltaTime)
     end
 end)
 
--- Window Controls
 MinimizeBtn.MouseButton1Click:Connect(function()
     CloseAllPopupsExcept(nil)
     MainFrame.Visible = false
@@ -3375,6 +3337,17 @@ task.defer(function()
             task.wait(LOOP_INTERVAL_OFF)
         end
     end
+end)
+
+-- Scan shop & prevent list di background setelah UI tampil
+task.spawn(function()
+    task.wait(0.4)
+    pcall(RefreshPreventScan)
+    pcall(function()
+        if RefreshSeedScan then RefreshSeedScan() end
+        if RefreshEggScan then RefreshEggScan() end
+        if RefreshGearScan then RefreshGearScan() end
+    end)
 end)
 
 print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + Ancient Arc & AncientTrials + Anti AFK Ready!")
