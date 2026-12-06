@@ -143,6 +143,11 @@ local function IsAncientArcRestartActive()
         or (enabled["Auto Restart"] == true)
 end
 
+local function IsAutoCollectFestiveFruitActive()
+    return enabled["Auto Colection Festive Fruit"] == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestiveFruit == true)
+end
+
 local function IsAutoSubmitAllFestiveFruitActive()
     return enabled["Auto Submit All Festive Fruit"] == true
         or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoSubmitAllFestiveFruit == true)
@@ -785,41 +790,61 @@ local m = {
     stalky = {"beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"}
 }
 
--- MEKANIK REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
-local phys, trs, lt = {}, {}, 0
+-- MEKANIK FESTIVE BATCH COLLECT (RINGAN UNTUK DELTA HP)
+local festPlants, festCacheClock = {}, 0
+local reqFestPlants, reqFestCacheClock = {}, 0
 
-local function traits()
-    if tick() - lt < 0.6 then return trs end
-    lt = tick()
-    local o, s = {}, {}
-    for _, v in ipairs(workspace:GetDescendants()) do
-        if v.Name == "AncientArc" then
-            for _, u in ipairs(v:GetDescendants()) do
-                if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
-                    local t = u.Text:gsub("<[^>]->", ""):match("[Ll]ooking%s+for%s+([%w%s%-]+)%s+[Pp]lants?")
-                    if t then
-                        t = t:gsub("^%s*(.-)%s*$", "%1"):lower()
-                        if not s[t] then
-                            s[t] = true
-                            table.insert(o, t)
+local function isFestivePlantName(s)
+    local low = tostring(s or ""):lower()
+    return low:find("festive", 1, true)
+        or low:find("christ", 1, true)
+        or low:find("jingle", 1, true)
+        or low:find("candy", 1, true)
+        or low:find("peppermint", 1, true)
+        or low:find("mistletoe", 1, true)
+        or low:find("nutcracker", 1, true)
+end
+
+local function getFestivePlantsCached(bucketTable, lastClockRef, force)
+    if not force and (os.clock() - lastClockRef) < 4 then
+        return bucketTable, lastClockRef
+    end
+    local nextClock = os.clock()
+    table.clear(bucketTable)
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if d.Name == "Plants_Physical" then
+            for _, p in ipairs(d:GetChildren()) do
+                if p:GetAttribute("Favorited") ~= true and isFestivePlantName(p.Name) then
+                    table.insert(bucketTable, p)
+                end
+            end
+        end
+    end
+    return bucketTable, nextClock
+end
+
+local function collectFestiveBatch(rem, bucketTable, lastClockRef)
+    if not rem then return lastClockRef end
+    local plants, nextClock = getFestivePlantsCached(bucketTable, lastClockRef, false)
+    local list = {}
+    for _, p in ipairs(plants) do
+        if p and p.Parent and p:GetAttribute("Favorited") ~= true then
+            for _, k in ipairs({"Fruits", "Fruit_Spawn"}) do
+                local sub = p:FindFirstChild(k)
+                if sub then
+                    for _, it in ipairs(sub:GetDescendants()) do
+                        if (it:IsA("BasePart") or it:IsA("Model")) and it:GetAttribute("Favorited") ~= true then
+                            table.insert(list, it)
                         end
                     end
                 end
             end
         end
     end
-    trs = o
-    return trs
-end
-
-local function hit(p, l)
-    local n = p.Name:lower()
-    for _, t in ipairs(l) do
-        if n:find(t, 1, true) then return true end
-        for _, w in ipairs(m[t] or {}) do
-            if n:find(w, 1, true) then return true end
-        end
+    if #list > 0 then
+        pcall(rem.FireServer, rem, list)
     end
+    return nextClock
 end
 
 -- MEKANIK AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALSMODEL, REFRESH DISAMAKAN 0.6s)
@@ -850,6 +875,16 @@ local function trialTraits()
     return trialTrs
 end
 
+local function hit(p, l)
+    local n = p.Name:lower()
+    for _, t in ipairs(l) do
+        if n:find(t, 1, true) then return true end
+        for _, w in ipairs(m[t] or {}) do
+            if n:find(w, 1, true) then return true end
+        end
+    end
+end
+
 local function GetAncientArcRequiredData()
     local names = {}
     local seen = {}
@@ -874,10 +909,6 @@ local function GetAncientArcRequiredData()
     end
 
     pcall(function()
-        for _, t in ipairs(traits()) do
-            addTarget(t)
-        end
-
         for _, ancientArc in ipairs(workspace:GetDescendants()) do
             if ancientArc.Name == "AncientArc" then
                 for _, desc in ipairs(ancientArc:GetDescendants()) do
@@ -1830,13 +1861,13 @@ local function CreateActionToggle(parentSec, text, callback)
 end
 
 -- === TAB EVENT & SHOP ===
-local SecAncientArc = CreateAccordionSection(TabEvent, "ANCIENT ARC")
+local SecAncientArc = CreateAccordionSection(TabEvent, "CHRISTMAST GIFT")
 CreateToggle(SecAncientArc, "Required Collection Plant", function(state)
     requiredPlantCollectActive = (state == true)
     getgenv().ZedHubConfig.AutoCollect = state
     enabled["Auto Collect Required Fruit"] = state
     if state then
-        lt = 0
+        reqFestCacheClock = 0
         pcall(GetAncientArcRequiredData)
     end
 end)
@@ -1890,6 +1921,9 @@ CreateToggle(SecChristmasShop, "Auto Colection Festive Fruit", function(state)
     ChristmasShopState.AutoCollectFestiveFruit = active
     getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestiveFruit = active
     enabled["Auto Colection Festive Fruit"] = active
+    if active then
+        festCacheClock = 0
+    end
 end)
 CreateToggle(SecChristmasShop, "Auto Submit All Festive Fruit", function(state)
     local active = (state == true)
@@ -2448,51 +2482,33 @@ local Fn14 = function(optionName, callback)
     end)
 end
 
--- LOOP REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
+-- LOOP REQUIRED COLLECTION PLANT (DIGANTI KE MEKANIK BATCH RINGAN)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
-        local w = 0.35
-        if not IsRequiredPlantCollectActive() then
-            w = 0.35
-        elseif maxInv() then
-            w = 1
-        else
+        if IsRequiredPlantCollectActive() and not maxInv() then
             local rem = FindCollectRemote()
             if rem then
-                if #phys == 0 or not phys[1].Parent then
-                    phys = {}
-                    for _, d in ipairs(workspace:GetDescendants()) do
-                        if d.Name == "Plants_Physical" then
-                            table.insert(phys, d)
-                        end
-                    end
-                end
-                local l = traits()
-                if #l > 0 then
-                    for _, d in ipairs(phys) do
-                        for _, p in ipairs(d:GetChildren()) do
-                            if not IsRequiredPlantCollectActive() then break end
-                            if p:GetAttribute("Favorited") ~= true and hit(p, l) then
-                                for _, fn in ipairs({"Fruits", "Fruit_Spawn"}) do
-                                    local f = p:FindFirstChild(fn)
-                                    if f then
-                                        for _, it in ipairs(f:GetDescendants()) do
-                                            if not IsRequiredPlantCollectActive() then break end
-                                            if (it:IsA("BasePart") or it:IsA("Model")) and it:GetAttribute("Favorited") ~= true then
-                                                pcall(rem.FireServer, rem, {it})
-                                                task.wait(0.025)
-                                            end
-                                        end
-                                    end
-                                    if not IsRequiredPlantCollectActive() then break end
-                                end
-                            end
-                        end
-                    end
-                end
+                reqFestCacheClock = collectFestiveBatch(rem, reqFestPlants, reqFestCacheClock)
             end
+            task.wait(0.35)
+        else
+            task.wait(0.35)
         end
-        task.wait(w)
+    end
+end)
+
+-- LOOP AUTO COLECTION FESTIVE FRUIT (MEKANIK BATCH RINGAN)
+task.spawn(function()
+    while ScreenGui and ScreenGui.Parent do
+        if IsAutoCollectFestiveFruitActive() and not maxInv() then
+            local rem = FindCollectRemote()
+            if rem then
+                festCacheClock = collectFestiveBatch(rem, festPlants, festCacheClock)
+            end
+            task.wait(0.35)
+        else
+            task.wait(0.35)
+        end
     end
 end)
 
