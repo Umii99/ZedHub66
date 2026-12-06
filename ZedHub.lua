@@ -68,7 +68,7 @@ getgenv().ZedHubConfig = {
         Active = false,
         SelectedSeedItems = {},
         SelectedBellItems = {},
-        AutoCollectHieroglyphic = false,
+        AutoCollectFestiveFruit = false,
         AutoSubmitAllFestiveFruit = false
     },
 
@@ -101,7 +101,7 @@ local enabled = {
     ["Christmast Seeds Shop"] = {},
     ["Jingle Bells Shop"] = {},
     ["Auto Buy Christmast Seeds & Jingle Bells"] = false,
-    ["Auto Colection Hieroglyphics Fruit"] = false,
+    ["Auto Colection Festive Fruit"] = false,
     ["Auto Submit All Festive Fruit"] = false,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
@@ -157,7 +157,7 @@ local ChristmasShopState = {
     Active = false,
     SelectedSeedItems = {},
     SelectedBellItems = {},
-    AutoCollectHieroglyphic = false,
+    AutoCollectFestiveFruit = false,
     AutoSubmitAllFestiveFruit = false
 }
 
@@ -538,60 +538,6 @@ local function IsAutoBuyChristmasEnabled()
     return enabled["Auto Buy Christmast Seeds & Jingle Bells"] == true
         or ChristmasShopState.Active == true
         or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.Active == true)
-end
-
-local function IsAutoCollectHieroglyphicEnabled()
-    return enabled["Auto Colection Hieroglyphics Fruit"] == true
-        or ChristmasShopState.AutoCollectHieroglyphic == true
-        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectHieroglyphic == true)
-end
-
-local function isBadHieroObj(o)
-    if not o or o:IsA("GuiObject") or o:IsA("LayerCollector") or o:IsA("UIComponent") then
-        return true
-    end
-    return tostring(o.Name):lower():find("frame", 1, true) ~= nil
-end
-
-local function hasHieroKeyword(v)
-    if type(v) ~= "string" then return false end
-    local s = v:lower()
-    return s:find("hieroglyph", 1, true) ~= nil or s:find("hiero", 1, true) ~= nil
-end
-
-local function checkHieroglyphicTarget(obj)
-    if isBadHieroObj(obj) or not (obj:IsA("BasePart") or obj:IsA("Model")) or obj:GetAttribute("Favorited") == true then
-        return false
-    end
-    local cur = obj
-    for _ = 1, 4 do
-        if not cur or cur == workspace or isBadHieroObj(cur) then break end
-        if hasHieroKeyword(cur.Name) then return true end
-        for k, v in pairs(cur:GetAttributes()) do
-            if hasHieroKeyword(tostring(k)) or hasHieroKeyword(v) then return true end
-        end
-        cur = cur.Parent
-    end
-    for _, d in ipairs(obj:GetDescendants()) do
-        if not isBadHieroObj(d) then
-            if hasHieroKeyword(d.Name) then return true end
-            for k, v in pairs(d:GetAttributes()) do
-                if hasHieroKeyword(tostring(k)) or hasHieroKeyword(v) then return true end
-            end
-        end
-    end
-    return false
-end
-
-local function getHieroglyphicTargets()
-    local targets = {}
-    local root = workspace:FindFirstChild("Plants_Physical") or workspace
-    for _, o in ipairs(root:GetDescendants()) do
-        if checkHieroglyphicTarget(o) then
-            table.insert(targets, o)
-        end
-    end
-    return targets
 end
 
 local scannedFruits = {}
@@ -1890,11 +1836,11 @@ CreateActionToggle(SecChristmasShop, "Auto Buy Christmast Seeds & Jingle Bells",
     getgenv().ZedHubConfig.ChristmasEventShop.Active = active
     enabled["Auto Buy Christmast Seeds & Jingle Bells"] = active
 end)
-CreateToggle(SecChristmasShop, "Auto Colection Hieroglyphics Fruit", function(state)
+CreateToggle(SecChristmasShop, "Auto Colection Festive Fruit", function(state)
     local active = (state == true)
-    ChristmasShopState.AutoCollectHieroglyphic = active
-    getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectHieroglyphic = active
-    enabled["Auto Colection Hieroglyphics Fruit"] = active
+    ChristmasShopState.AutoCollectFestiveFruit = active
+    getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestiveFruit = active
+    enabled["Auto Colection Festive Fruit"] = active
 end)
 CreateToggle(SecChristmasShop, "Auto Submit All Festive Fruit", function(state)
     local active = (state == true)
@@ -2598,30 +2544,6 @@ Fn14("Auto Sell", function()
     end
 
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
-end)
-
--- LOOP AUTO COLECTION HIEROGLYPHICS FRUIT (RINGAN, TANPA SCAN BERAT / HOOKMETAMETHOD)
-task.spawn(function()
-    while ScreenGui and ScreenGui.Parent do
-        if not IsAutoCollectHieroglyphicEnabled() then
-            task.wait(0.4)
-        elseif maxInv() then
-            task.wait(1)
-        else
-            local rem = FindCollectRemote()
-            if rem then
-                local targets = getHieroglyphicTargets()
-                for _, it in ipairs(targets) do
-                    if not IsAutoCollectHieroglyphicEnabled() or not ScreenGui or not ScreenGui.Parent then
-                        break
-                    end
-                    pcall(rem.FireServer, rem, {it})
-                    task.wait(0.03)
-                end
-            end
-            task.wait(0.75)
-        end
-    end
 end)
 
 local function HasStockInFrame(itemFrame)
