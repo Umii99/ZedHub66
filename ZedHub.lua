@@ -790,43 +790,6 @@ local m = {
     stalky = {"beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"}
 }
 
--- MEKANIK REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
-local phys, trs, lt = {}, {}, 0
-
-local function traits()
-    if tick() - lt < 0.6 then return trs end
-    lt = tick()
-    local o, s = {}, {}
-    for _, v in ipairs(workspace:GetDescendants()) do
-        if v.Name == "AncientArc" then
-            for _, u in ipairs(v:GetDescendants()) do
-                if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
-                    local t = u.Text:gsub("<[^>]->", ""):match("[Ll]ooking%s+for%s+([%w%s%-]+)%s+[Pp]lants?")
-                    if t then
-                        t = t:gsub("^%s*(.-)%s*$", "%1"):lower()
-                        if not s[t] then
-                            s[t] = true
-                            table.insert(o, t)
-                        end
-                    end
-                end
-            end
-        end
-    end
-    trs = o
-    return trs
-end
-
-local function hit(p, l)
-    local n = p.Name:lower()
-    for _, t in ipairs(l) do
-        if n:find(t, 1, true) then return true end
-        for _, w in ipairs(m[t] or {}) do
-            if n:find(w, 1, true) then return true end
-        end
-    end
-end
-
 -- MEKANIK AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALSMODEL, REFRESH DISAMAKAN 0.6s)
 local trialPhys, trialTrs, trialLt = {}, {}, 0
 
@@ -855,72 +818,14 @@ local function trialTraits()
     return trialTrs
 end
 
-local function GetAncientArcRequiredData()
-    local names = {}
-    local seen = {}
-    local reqCount = nil
-    local reqVariant = nil
-    local reqExtra = nil
-
-    local function addTarget(raw)
-        if type(raw) ~= "string" or raw == "" then
-            return
-        end
-        local cleaned = StripRichText(StipFlavourText(raw) or raw)
-        cleaned = cleaned:gsub("%s*[Ss]eed$", ""):gsub("[!%?]+$", ""):gsub("^%s*(.-)%s*$", "%1")
-        local low = cleaned:lower()
-        if cleaned == "" or low:find("kg", 1, true) or cleaned:match("^%d+:%d+$") then
-            return
-        end
-        if not seen[low] then
-            seen[low] = true
-            table.insert(names, cleaned)
+local function hit(p, l)
+    local n = p.Name:lower()
+    for _, t in ipairs(l) do
+        if n:find(t, 1, true) then return true end
+        for _, w in ipairs(m[t] or {}) do
+            if n:find(w, 1, true) then return true end
         end
     end
-
-    pcall(function()
-        for _, t in ipairs(traits()) do
-            addTarget(t)
-        end
-
-        for _, ancientArc in ipairs(workspace:GetDescendants()) do
-            if ancientArc.Name == "AncientArc" then
-                for _, desc in ipairs(ancientArc:GetDescendants()) do
-                    if desc.Name == "Trait" and (desc:IsA("TextLabel") or desc:IsA("TextButton")) then
-                        local extractedTrait = ExtractTraitFromText(desc.Text)
-                        if extractedTrait then
-                            addTarget(extractedTrait)
-                        end
-                    end
-                end
-
-                local turnIn = ancientArc:FindFirstChild("TurnIn", true) or ancientArc
-                local requestSign = turnIn and (turnIn:FindFirstChild("RequestSign", true) or turnIn)
-                local surfaceGui = requestSign and (
-                    requestSign:IsA("SurfaceGui") and requestSign
-                    or requestSign:FindFirstChildWhichIsA("SurfaceGui", true)
-                )
-
-                if surfaceGui then
-                    local nameLabel = surfaceGui:FindFirstChild("NameLabel", true)
-                    if nameLabel and type(nameLabel.Text) == "string" and nameLabel.Text ~= "" then
-                        addTarget(nameLabel.Text)
-                    end
-                end
-            end
-        end
-    end)
-
-    if getgenv().ZedHubConfig then
-        getgenv().ZedHubConfig.AncientArcRequirement = {
-            Plants = names,
-            Count = reqCount,
-            Variant = reqVariant,
-            Extra = reqExtra
-        }
-    end
-
-    return names, reqCount, reqVariant, reqExtra
 end
 
 local function IsAncientArcSubmitActive()
@@ -1097,7 +1002,7 @@ local function FireAncientTrialsSubmit(submitRemote)
 end
 
 -- =========================================================================
--- MEKANIK AUTO COLECTION FESTIVE FRUIT (TERISOLASI DALAM DO...END)
+-- MEKANIK FESTIVE FRUIT & REQUIRED COLLECTION PLANT (TERISOLASI DALAM DO...END)
 -- =========================================================================
 do
     local festCache, festClock, festBusy = {}, 0, false
@@ -1135,8 +1040,11 @@ do
         return festCache
     end
 
-    rawset(getgenv(), "ZedHarvestFestiveOnce", function()
-        if festBusy or not IsAutoCollectFestiveFruitActive() then
+    rawset(getgenv(), "ZedHarvestFestiveOnce", function(forceRefresh)
+        if festBusy then
+            return
+        end
+        if maxInv() then
             return
         end
         local rem = FindCollectRemote()
@@ -1147,8 +1055,8 @@ do
         festBusy = true
         pcall(function()
             local batch = {}
-            for _, plant in ipairs(getFestivePlants(false)) do
-                if not IsAutoCollectFestiveFruitActive() then break end
+            for _, plant in ipairs(getFestivePlants(forceRefresh == true)) do
+                if not (IsAutoCollectFestiveFruitActive() or IsRequiredPlantCollectActive()) then break end
                 if plant and plant.Parent then
                     for _, folderKey in ipairs({"Fruits", "Fruit_Spawn"}) do
                         local subFolder = plant:FindFirstChild(folderKey)
@@ -1163,7 +1071,7 @@ do
                 end
             end
 
-            if #batch > 0 and IsAutoCollectFestiveFruitActive() then
+            if #batch > 0 and (IsAutoCollectFestiveFruitActive() or IsRequiredPlantCollectActive()) then
                 pcall(rem.FireServer, rem, batch)
             end
         end)
@@ -1916,8 +1824,12 @@ CreateToggle(SecChristmasGift, "Required Collection Plant", function(state)
     getgenv().ZedHubConfig.AutoCollect = state
     enabled["Auto Collect Required Fruit"] = state
     if state then
-        lt = 0
-        pcall(GetAncientArcRequiredData)
+        local fn = rawget(getgenv(), "ZedHarvestFestiveOnce")
+        if type(fn) == "function" then
+            task.spawn(function()
+                pcall(fn, true)
+            end)
+        end
     end
 end)
 CreateToggle(SecChristmasGift, "Required Submit Plant", function(state)
@@ -1925,7 +1837,6 @@ CreateToggle(SecChristmasGift, "Required Submit Plant", function(state)
     getgenv().ZedHubConfig.AutoSubmit = active
     enabled["Auto Submit Required Fruit"] = active
     if active then
-        pcall(GetAncientArcRequiredData)
         local submitRemote = FindAncientArcSubmitRemote()
         if submitRemote then
             task.spawn(function()
@@ -1970,10 +1881,13 @@ CreateToggle(SecChristmasShop, "Auto Colection Festive Fruit", function(state)
     ChristmasShopState.AutoCollectFestiveFruit = active
     getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectFestiveFruit = active
     enabled["Auto Colection Festive Fruit"] = active
-    if active and type(rawget(getgenv(), "ZedHarvestFestiveOnce")) == "function" then
-        task.spawn(function()
-            pcall(getgenv().ZedHarvestFestiveOnce)
-        end)
+    if active then
+        local fn = rawget(getgenv(), "ZedHarvestFestiveOnce")
+        if type(fn) == "function" then
+            task.spawn(function()
+                pcall(fn, true)
+            end)
+        end
     end
 end)
 CreateToggle(SecChristmasShop, "Auto Submit All Festive Fruit", function(state)
@@ -2533,51 +2447,22 @@ local Fn14 = function(optionName, callback)
     end)
 end
 
--- LOOP REQUIRED COLLECTION PLANT (TIDAK DIUBAH)
+-- LOOP REQUIRED COLLECTION PLANT (DISAMAKAN DENGAN FESTIVE FRUIT)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
-        local w = 0.35
-        if not IsRequiredPlantCollectActive() then
-            w = 0.35
-        elseif maxInv() then
-            w = 1
-        else
-            local rem = FindCollectRemote()
-            if rem then
-                if #phys == 0 or not phys[1].Parent then
-                    phys = {}
-                    for _, d in ipairs(workspace:GetDescendants()) do
-                        if d.Name == "Plants_Physical" then
-                            table.insert(phys, d)
-                        end
-                    end
+        if IsRequiredPlantCollectActive() then
+            if maxInv() then
+                task.wait(1)
+            else
+                local fn = rawget(getgenv(), "ZedHarvestFestiveOnce")
+                if type(fn) == "function" then
+                    pcall(fn, false)
                 end
-                local l = traits()
-                if #l > 0 then
-                    for _, d in ipairs(phys) do
-                        for _, p in ipairs(d:GetChildren()) do
-                            if not IsRequiredPlantCollectActive() then break end
-                            if p:GetAttribute("Favorited") ~= true and hit(p, l) then
-                                for _, fn in ipairs({"Fruits", "Fruit_Spawn"}) do
-                                    local f = p:FindFirstChild(fn)
-                                    if f then
-                                        for _, it in ipairs(f:GetDescendants()) do
-                                            if not IsRequiredPlantCollectActive() then break end
-                                            if (it:IsA("BasePart") or it:IsA("Model")) and it:GetAttribute("Favorited") ~= true then
-                                                pcall(rem.FireServer, rem, {it})
-                                                task.wait(0.025)
-                                            end
-                                        end
-                                    end
-                                    if not IsRequiredPlantCollectActive() then break end
-                                end
-                            end
-                        end
-                    end
-                end
+                task.wait(0.35)
             end
+        else
+            task.wait(0.35)
         end
-        task.wait(w)
     end
 end)
 
@@ -2680,7 +2565,7 @@ task.spawn(function()
         if IsAutoCollectFestiveFruitActive() then
             local fn = rawget(getgenv(), "ZedHarvestFestiveOnce")
             if type(fn) == "function" then
-                pcall(fn)
+                pcall(fn, false)
             end
             task.wait(0.35)
         else
