@@ -68,7 +68,8 @@ getgenv().ZedHubConfig = {
         Active = false,
         SelectedSeedItems = {},
         SelectedBellItems = {},
-        AutoCollectHieroglyphic = false
+        AutoCollectHieroglyphic = false,
+        AutoSubmitAllFestiveFruit = false
     },
 
     FallMarketBuy = {
@@ -101,6 +102,7 @@ local enabled = {
     ["Jingle Bells Shop"] = {},
     ["Auto Buy Christmast Seeds & Jingle Bells"] = false,
     ["Auto Colection Hieroglyphics Fruit"] = false,
+    ["Auto Submit All Festive Fruit"] = false,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
     ["Select Fall Market Cosmetic Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallCrate.Items,
@@ -155,7 +157,8 @@ local ChristmasShopState = {
     Active = false,
     SelectedSeedItems = {},
     SelectedBellItems = {},
-    AutoCollectHieroglyphic = false
+    AutoCollectHieroglyphic = false,
+    AutoSubmitAllFestiveFruit = false
 }
 
 local ChristmastSeedsShopItems = {
@@ -1892,6 +1895,12 @@ CreateToggle(SecChristmasShop, "Auto Colection Hieroglyphics Fruit", function(st
     ChristmasShopState.AutoCollectHieroglyphic = active
     getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectHieroglyphic = active
     enabled["Auto Colection Hieroglyphics Fruit"] = active
+end)
+CreateToggle(SecChristmasShop, "Auto Submit All Festive Fruit", function(state)
+    local active = (state == true)
+    ChristmasShopState.AutoSubmitAllFestiveFruit = active
+    getgenv().ZedHubConfig.ChristmasEventShop.AutoSubmitAllFestiveFruit = active
+    enabled["Auto Submit All Festive Fruit"] = active
 end)
 
 local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
