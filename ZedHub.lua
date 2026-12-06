@@ -1,5 +1,5 @@
 --[[
-    ZEDHUB - PURPLE DAHLIA TRANSPARENT UI (SPEED HUB GLASS STYLE + ANUBIS MULTI-SELECT + 3 SHOP AUTO BUY FIXED + ANTI AFK)
+    ZEDHUB - PURPLE DAHLIA TRANSPARENT UI (SPEED HUB GLASS STYLE + CHRISTMAS SEED & JINGLE BELLS SHOP + 3 SHOP AUTO BUY FIXED + ANTI AFK)
 ]]
 
 local Players = game:GetService("Players")
@@ -64,10 +64,10 @@ getgenv().ZedHubConfig = {
     PreventSellMutation = {},
     PreventSellVariant = {},
 
-    AnubisCoinBuy = {
+    ChristmasEventShop = {
         Active = false,
-        SelectedItems = {},
-        SubmitAllHieroglyphic = false,
+        SelectedSeedItems = {},
+        SelectedBellItems = {},
         AutoCollectHieroglyphic = false
     },
 
@@ -97,8 +97,9 @@ local enabled = {
     ["Auto Collect Required Fruit"] = false,
     ["Auto Submit Required Fruit"] = false,
     ["Auto Restart"] = false,
-    ["AnubisCoin"] = {},
-    ["Submit All Hieroglyphic Fruit"] = false,
+    ["Christmast Seeds Shop"] = {},
+    ["Jingle Bells Shop"] = {},
+    ["Auto Buy Christmast Seeds & Jingle Bells"] = false,
     ["Auto Colection Hieroglyphics Fruit"] = false,
     ["Select Fall Market Seed Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallSeed.Items,
     ["Select Fall Market Gear Shop"] = getgenv().ZedHubConfig.FallMarketBuy.FallGear.Items,
@@ -150,26 +151,15 @@ local function SetShopFlag(shopKey, fieldKey, state)
     getgenv().ZedHubConfig.MainShopBuy[shopKey][fieldKey] = (state == true)
 end
 
-local AnubisCoinShopState = {
+local ChristmasShopState = {
     Active = false,
-    SelectedItems = {},
-    SubmitAllHieroglyphic = false,
+    SelectedSeedItems = {},
+    SelectedBellItems = {},
     AutoCollectHieroglyphic = false
 }
 
-local AnubisCoinShopItems = {
-    "Wraproot",
-    "Hieroglyph Carpet",
-    "Anubis Seed Pack",
-    "Hieroglyphic Radar",
-    "Anubis Crate",
-    "Papyrus",
-    "Hieroglyphic Staff",
-    "Anubis Egg",
-    "Quicksand Mummy",
-    "Pharaoh's Eye",
-    "Hiero Scorpion"
-}
+local ChristmastSeedsShopItems = {}
+local JingleBellsShopItems = {}
 
 local ShopEggManualItems = {
     "Common Egg",
@@ -517,75 +507,16 @@ local function ScanShopItems(uiFrameName, fallbackItems, scanMode)
     return result
 end
 
-local function TriggerAnubisBuy(itemName)
-    if not itemName or itemName == "" then return end
-
-    pcall(function()
-        local buyRemote = gameEvents:FindFirstChild("BuyEventShopStock", true)
-        if buyRemote and buyRemote:IsA("RemoteEvent") then
-            buyRemote:FireServer(itemName, "Anubis Coin Shop")
-            return
-        end
-    end)
-
-    local candidateRemotes = {}
-    local seenRemotes = {}
-
-    local function collectFrom(root)
-        if not root then return end
-        for _, obj in ipairs(root:GetDescendants()) do
-            if obj:IsA("RemoteEvent") and not seenRemotes[obj] then
-                local n = obj.Name:lower()
-                if n:find("anubiscoin") or n:find("anubis") or n:find("coinshop") or (n:find("event") and n:find("shop")) then
-                    seenRemotes[obj] = true
-                    table.insert(candidateRemotes, obj)
-                end
-            end
-        end
-    end
-
-    pcall(function()
-        collectFrom(gameEvents)
-        collectFrom(ReplicatedStorage)
-    end)
-
-    for _, remote in ipairs(candidateRemotes) do
-        pcall(function()
-            remote:FireServer(itemName, "Anubis Coin Shop")
-        end)
-    end
-end
-
-local function IsSubmitAllHieroglyphicEnabled()
-    return enabled["Submit All Hieroglyphic Fruit"] == true
-        or AnubisCoinShopState.SubmitAllHieroglyphic == true
-        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AnubisCoinBuy and getgenv().ZedHubConfig.AnubisCoinBuy.SubmitAllHieroglyphic == true)
-end
-
-local function TriggerAnubisSubmitAll()
-    if not IsSubmitAllHieroglyphicEnabled() then
-        return false
-    end
-
-    local ok, remote = pcall(function()
-        return ReplicatedStorage.GameEvents.Events.AnubisEvent.AnubisCoinsSell.Sell
-    end)
-
-    if not ok or not remote then
-        return false
-    end
-
-    local sent = pcall(function()
-        remote:FireServer("SellAll")
-    end)
-
-    return sent
+local function IsAutoBuyChristmasEnabled()
+    return enabled["Auto Buy Christmast Seeds & Jingle Bells"] == true
+        or ChristmasShopState.Active == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.Active == true)
 end
 
 local function IsAutoCollectHieroglyphicEnabled()
     return enabled["Auto Colection Hieroglyphics Fruit"] == true
-        or AnubisCoinShopState.AutoCollectHieroglyphic == true
-        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AnubisCoinBuy and getgenv().ZedHubConfig.AnubisCoinBuy.AutoCollectHieroglyphic == true)
+        or ChristmasShopState.AutoCollectHieroglyphic == true
+        or (getgenv().ZedHubConfig and getgenv().ZedHubConfig.ChristmasEventShop and getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectHieroglyphic == true)
 end
 
 local function isBadHieroObj(o)
@@ -1581,7 +1512,7 @@ local function CloseAllPopupsExcept(exceptEntry)
     end
 end
 
-local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsChanged, shopGuiName, scanMode)
+local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsChanged, shopGuiName, scanMode, disableScan)
     local dropFrame = Instance.new("Frame", parentSec)
     dropFrame.BackgroundColor3 = DahliaBgPanel
     dropFrame.BackgroundTransparency = 0.42
@@ -1781,9 +1712,9 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
     end
 
     local function refreshScan()
-        local scanned = shopGuiName and ScanShopItems(shopGuiName, itemsTable, scanMode) or itemsTable
-        rebuildList(scanned)
-        return scanned
+        local listData = (disableScan or not shopGuiName) and itemsTable or ScanShopItems(shopGuiName, itemsTable, scanMode)
+        rebuildList(listData)
+        return listData
     end
 
     refreshScan()
@@ -1810,7 +1741,7 @@ local function CreateSelectedDropdown(parentSec, titleText, itemsTable, onItemsC
         local nextState = not isListOpen
         CloseAllPopupsExcept(popupEntry)
         isListOpen = nextState
-        if isListOpen and shopGuiName then
+        if isListOpen and not disableScan and shopGuiName then
             refreshScan()
         end
         popupOverlay.Visible = isListOpen
@@ -1915,25 +1846,27 @@ CreateToggle(SecAncientArc, "Auto Restart", function(state)
     end
 end)
 
-local SecAnubisCoinShop = CreateAccordionSection(TabEvent, "Anubis Coin Shop")
-CreateSelectedDropdown(SecAnubisCoinShop, "Anubis Coin Shop", AnubisCoinShopItems, function(selectedItems)
-    AnubisCoinShopState.SelectedItems = selectedItems
-    getgenv().ZedHubConfig.AnubisCoinBuy.SelectedItems = selectedItems
-    enabled["AnubisCoin"] = selectedItems
-end)
-CreateActionToggle(SecAnubisCoinShop, "Auto Buy Anubis Coin Shop", function(state)
-    AnubisCoinShopState.Active = (state == true)
-    getgenv().ZedHubConfig.AnubisCoinBuy.Active = (state == true)
-end)
-CreateToggle(SecAnubisCoinShop, "Submit All Hieroglyphic Fruit", function(state)
-    AnubisCoinShopState.SubmitAllHieroglyphic = state
-    getgenv().ZedHubConfig.AnubisCoinBuy.SubmitAllHieroglyphic = state
-    enabled["Submit All Hieroglyphic Fruit"] = state
-end)
-CreateToggle(SecAnubisCoinShop, "Auto Colection Hieroglyphics Fruit", function(state)
+local SecChristmasShop = CreateAccordionSection(TabEvent, "Chrismast Seed & Jingle Bells Shop")
+CreateSelectedDropdown(SecChristmasShop, "Christmast Seeds Shop", ChristmastSeedsShopItems, function(selectedItems)
+    ChristmasShopState.SelectedSeedItems = selectedItems
+    getgenv().ZedHubConfig.ChristmasEventShop.SelectedSeedItems = selectedItems
+    enabled["Christmast Seeds Shop"] = selectedItems
+end, nil, nil, true)
+CreateSelectedDropdown(SecChristmasShop, "Jingle Bells Shop", JingleBellsShopItems, function(selectedItems)
+    ChristmasShopState.SelectedBellItems = selectedItems
+    getgenv().ZedHubConfig.ChristmasEventShop.SelectedBellItems = selectedItems
+    enabled["Jingle Bells Shop"] = selectedItems
+end, nil, nil, true)
+CreateActionToggle(SecChristmasShop, "Auto Buy Christmast Seeds & Jingle Bells", function(state)
     local active = (state == true)
-    AnubisCoinShopState.AutoCollectHieroglyphic = active
-    getgenv().ZedHubConfig.AnubisCoinBuy.AutoCollectHieroglyphic = active
+    ChristmasShopState.Active = active
+    getgenv().ZedHubConfig.ChristmasEventShop.Active = active
+    enabled["Auto Buy Christmast Seeds & Jingle Bells"] = active
+end)
+CreateToggle(SecChristmasShop, "Auto Colection Hieroglyphics Fruit", function(state)
+    local active = (state == true)
+    ChristmasShopState.AutoCollectHieroglyphic = active
+    getgenv().ZedHubConfig.ChristmasEventShop.AutoCollectHieroglyphic = active
     enabled["Auto Colection Hieroglyphics Fruit"] = active
 end)
 
@@ -2634,34 +2567,10 @@ Fn14("Auto Sell", function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
-Fn14("Auto Buy Anubis Coin Shop", function()
-    if not AnubisCoinShopState.Active then
+-- AUTO BUY CHRISTMAST SEEDS & JINGLE BELLS (MEKANIK NYUSUL SETELAH LIST ITEM)
+Fn14("Auto Buy Christmast Seeds & Jingle Bells", function()
+    if not IsAutoBuyChristmasEnabled() then
         return
-    end
-
-    local selectedList = AnubisCoinShopState.SelectedItems or enabled["AnubisCoin"] or {}
-    for _, itemName in ipairs(selectedList) do
-        if not AnubisCoinShopState.Active then
-            break
-        end
-        if itemName and itemName ~= "" then
-            TriggerAnubisBuy(itemName)
-            LogBoughtItem(itemName, "Anubis Coin Shop")
-            task.wait(0.2)
-        end
-    end
-end)
-
-task.spawn(function()
-    while ScreenGui and ScreenGui.Parent do
-        if IsSubmitAllHieroglyphicEnabled() then
-            if not (type(fn15) == "function" and fn15()) then
-                pcall(TriggerAnubisSubmitAll)
-            end
-            task.wait(2)
-        else
-            task.wait(0.5)
-        end
     end
 end)
 
@@ -3318,4 +3227,4 @@ task.spawn(function()
     end)
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + 3 Shop Fixed + Ancient Arc & AncientTrials + Anti AFK Ready!")
+print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + Ancient Arc & AncientTrials + Anti AFK Ready!")
