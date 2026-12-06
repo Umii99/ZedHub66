@@ -828,7 +828,7 @@ local function hit(p, l)
     end
 end
 
-local function IsAncientArcSubmitActive()
+local function IsRequiredSubmitPlantActive()
     return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoSubmit == true)
         or (enabled["Auto Submit Required Fruit"] == true)
 end
@@ -846,31 +846,57 @@ local function FindCollectRemote()
     return nil
 end
 
-local function FindAncientArcSubmitRemote()
-    local found = nil
-    pcall(function()
-        local eventsRoot = gameEvents:FindFirstChild("Events")
-        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
-        local ancientArc = anubisEvent and anubisEvent:FindFirstChild("AncientArc")
+-- =========================================================================
+-- REQUIRED SUBMIT PLANT (CHRISTMASGIFTV2_SUBMITALL, TERISOLASI DALAM DO...END)
+-- =========================================================================
+do
+    local giftSubmitBusy = false
 
-        if ancientArc then
-            local directSubmit = ancientArc:FindFirstChild("Submit")
-            if directSubmit and directSubmit:IsA("RemoteEvent") then
-                found = directSubmit
+    local function findGiftV2SubmitAllRemote()
+        local found = nil
+        pcall(function()
+            local eventsRoot = gameEvents and gameEvents:FindFirstChild("Events")
+            local xmasEvent = eventsRoot and eventsRoot:FindFirstChild("Christmas2026Event")
+            local direct = xmasEvent and xmasEvent:FindFirstChild("ChristmasGiftV2_SubmitAll")
+            if direct and direct:IsA("RemoteEvent") then
+                found = direct
                 return
             end
-        end
 
-        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
-            if obj:IsA("RemoteEvent") and obj.Name == "Submit" then
-                if string.find(obj:GetFullName(), "AncientArc", 1, true) then
-                    found = obj
-                    return
+            local roots = { xmasEvent, eventsRoot, gameEvents, ReplicatedStorage }
+            for _, root in ipairs(roots) do
+                if root then
+                    for _, desc in ipairs(root:GetDescendants()) do
+                        if desc.Name == "ChristmasGiftV2_SubmitAll" and desc:IsA("RemoteEvent") then
+                            found = desc
+                            return
+                        end
+                    end
                 end
             end
+        end)
+        return found
+    end
+
+    rawset(getgenv(), "ZedSubmitChristmasGiftV2Once", function(customRemote)
+        if giftSubmitBusy or not IsRequiredSubmitPlantActive() then
+            return false
         end
+        local rem = customRemote or findGiftV2SubmitAllRemote()
+        if not rem or not rem:IsA("RemoteEvent") then
+            return false
+        end
+
+        giftSubmitBusy = true
+        local ok = pcall(function()
+            if not IsRequiredSubmitPlantActive() then
+                return
+            end
+            rem:FireServer()
+        end)
+        giftSubmitBusy = false
+        return ok
     end)
-    return found
 end
 
 local function FindAncientArcRestartRemote()
@@ -913,25 +939,6 @@ local function GetActiveArcToken()
         return cfgToken
     end
     return 1
-end
-
-local function FireAncientArcSubmit(submitRemote)
-    if not submitRemote or not submitRemote:IsA("RemoteEvent") or ancientArcSubmitBusy then
-        return false
-    end
-
-    ancientArcSubmitBusy = true
-    local ok = pcall(function()
-        if not IsAncientArcSubmitActive() then
-            return
-        end
-        submitRemote:FireServer({
-            Token = GetActiveArcToken(),
-            Mode = "All"
-        })
-    end)
-    ancientArcSubmitBusy = false
-    return ok
 end
 
 local function FireAncientArcRestart(restartRemote)
@@ -1837,10 +1844,10 @@ CreateToggle(SecChristmasGift, "Required Submit Plant", function(state)
     getgenv().ZedHubConfig.AutoSubmit = active
     enabled["Auto Submit Required Fruit"] = active
     if active then
-        local submitRemote = FindAncientArcSubmitRemote()
-        if submitRemote then
+        local fn = rawget(getgenv(), "ZedSubmitChristmasGiftV2Once")
+        if type(fn) == "function" then
             task.spawn(function()
-                pcall(FireAncientArcSubmit, submitRemote)
+                pcall(fn)
             end)
         end
     end
@@ -2514,15 +2521,15 @@ task.spawn(function()
     end
 end)
 
--- LOOP REQUIRED SUBMIT PLANT (TIDAK DIUBAH)
+-- LOOP REQUIRED SUBMIT PLANT (CHRISTMASGIFTV2_SUBMITALL, TANPA REPEAT)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
-        if IsAncientArcSubmitActive() then
-            local submitRemote = FindAncientArcSubmitRemote()
-            if submitRemote then
-                pcall(FireAncientArcSubmit, submitRemote)
+        if IsRequiredSubmitPlantActive() then
+            local fn = rawget(getgenv(), "ZedSubmitChristmasGiftV2Once")
+            if type(fn) == "function" then
+                pcall(fn)
             end
-            task.wait(1.5)
+            task.wait(1.1)
         else
             task.wait(0.35)
         end
