@@ -602,23 +602,6 @@ local function RefreshPreventScan()
     table.clear(scannedFruits)
 
     pcall(function()
-        for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
-            if obj:IsA("ModuleScript") and (obj.Name:find("Crop") or obj.Name:find("Fruit")) then
-                local success, data = pcall(require, obj)
-                if success and type(data) == "table" then
-                    for key, _ in pairs(data) do
-                        if type(key) == "string" and not key:find("Frame") and not key:find("UI") and #key > 2 then
-                            if not table.find(scannedFruits, key) then
-                                table.insert(scannedFruits, key)
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end)
-
-    pcall(function()
         local backpack = LocalPlayer:FindFirstChild("Backpack")
         if backpack then
             for _, tool in ipairs(backpack:GetChildren()) do
@@ -746,14 +729,6 @@ sellFunction = tbl6
 local tf = nil
 local function maxInv()
     if not tf and type(ToolFunction) == "table" and type(ToolFunction.IsMaxInventory) == "function" then tf = ToolFunction end
-    if not tf and type(getnilinstances) == "function" then
-        for _, x in ipairs(getnilinstances()) do
-            if x:IsA("ModuleScript") and x.Name:lower():find("toolfunction", 1, true) then
-                local ok, r = pcall(require, x)
-                if ok and type(r) == "table" and type(r.IsMaxInventory) == "function" then tf = r break end
-            end
-        end
-    end
     return tf and select(2, pcall(tf.IsMaxInventory)) == true
 end
 
@@ -790,7 +765,18 @@ local m = {
     stalky = {"beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"}
 }
 
--- MEKANIK FESTIVE BATCH COLLECT (RINGAN UNTUK DELTA HP)
+local function hit(p, l)
+    local n = p.Name:lower()
+    for _, t in ipairs(l) do
+        if n:find(t, 1, true) then return true end
+        for _, w in ipairs(m[t] or {}) do
+            if n:find(w, 1, true) then return true end
+        end
+    end
+    return false
+end
+
+-- MEKANIK FESTIVE BATCH COLLECT (RINGAN UNTUK DELTA HP: REQUIRED COLLECTION PLANT & AUTO COLECTION FESTIVE FRUIT)
 local festPlants, festCacheClock = {}, 0
 local reqFestPlants, reqFestCacheClock = {}, 0
 
@@ -805,27 +791,27 @@ local function isFestivePlantName(s)
         or low:find("nutcracker", 1, true)
 end
 
-local function getFestivePlantsCached(bucketTable, lastClockRef, force)
-    if not force and (os.clock() - lastClockRef) < 4 then
-        return bucketTable, lastClockRef
+local function refreshFestiveBucket(bucket, lastClock)
+    if (os.clock() - lastClock) < 4 then
+        return bucket, lastClock
     end
     local nextClock = os.clock()
-    table.clear(bucketTable)
+    table.clear(bucket)
     for _, d in ipairs(workspace:GetDescendants()) do
         if d.Name == "Plants_Physical" then
             for _, p in ipairs(d:GetChildren()) do
                 if p:GetAttribute("Favorited") ~= true and isFestivePlantName(p.Name) then
-                    table.insert(bucketTable, p)
+                    table.insert(bucket, p)
                 end
             end
         end
     end
-    return bucketTable, nextClock
+    return bucket, nextClock
 end
 
-local function collectFestiveBatch(rem, bucketTable, lastClockRef)
-    if not rem then return lastClockRef end
-    local plants, nextClock = getFestivePlantsCached(bucketTable, lastClockRef, false)
+local function collectFestiveBatch(rem, bucket, lastClock)
+    if not rem then return lastClock end
+    local plants, updatedClock = refreshFestiveBucket(bucket, lastClock)
     local list = {}
     for _, p in ipairs(plants) do
         if p and p.Parent and p:GetAttribute("Favorited") ~= true then
@@ -844,7 +830,7 @@ local function collectFestiveBatch(rem, bucketTable, lastClockRef)
     if #list > 0 then
         pcall(rem.FireServer, rem, list)
     end
-    return nextClock
+    return updatedClock
 end
 
 -- MEKANIK AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALSMODEL, REFRESH DISAMAKAN 0.6s)
@@ -873,16 +859,6 @@ local function trialTraits()
     end
     trialTrs = o
     return trialTrs
-end
-
-local function hit(p, l)
-    local n = p.Name:lower()
-    for _, t in ipairs(l) do
-        if n:find(t, 1, true) then return true end
-        for _, w in ipairs(m[t] or {}) do
-            if n:find(w, 1, true) then return true end
-        end
-    end
 end
 
 local function GetAncientArcRequiredData()
@@ -2009,6 +1985,7 @@ CreateActionToggle(SecShopGear, "Auto Buy (Selected)", function(state) SetShopFl
 CreateActionToggle(SecShopGear, "Auto Buy All", function(state) SetShopFlag("MainGear", "BuyAll", state) end)
 
 task.defer(function()
+    task.wait(0.25)
     pcall(function()
         if RefreshSeedScan then RefreshSeedScan() end
         if RefreshEggScan then RefreshEggScan() end
@@ -2482,7 +2459,7 @@ local Fn14 = function(optionName, callback)
     end)
 end
 
--- LOOP REQUIRED COLLECTION PLANT (DIGANTI KE MEKANIK BATCH RINGAN)
+-- LOOP REQUIRED COLLECTION PLANT (PANEN BUAH FESTIVE BATCH RINGAN)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
         if IsRequiredPlantCollectActive() and not maxInv() then
@@ -2497,7 +2474,7 @@ task.spawn(function()
     end
 end)
 
--- LOOP AUTO COLECTION FESTIVE FRUIT (MEKANIK BATCH RINGAN)
+-- LOOP AUTO COLECTION FESTIVE FRUIT (PANEN BUAH FESTIVE BATCH RINGAN)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
         if IsAutoCollectFestiveFruitActive() and not maxInv() then
