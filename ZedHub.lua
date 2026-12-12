@@ -218,8 +218,11 @@ local ChristmastSeedsShopItems = {
     "Festive Santa's Boot",
     "Festive Merry Mistletoe",
     "Festive Pinepuff",
+    "Festive Cocoa Bush",
     "Festive Peppermint Stick",
     "Festive Jinglepine",
+    "Festive Frostspice",
+    "Festive Amrlllyllas",
     "Festive Nutcracker Grove",
     "Festive North Star"
 }
@@ -228,13 +231,18 @@ local JingleBellsShopItems = {
     "Christmas Firework",
     "Festive Wrapped Seed Pack",
     "Ornament Sprinkler",
+    "Puffin",
     "Merry Lamp",
     "Wrapped Crate",
     "Bunch of Gifts",
+    "Holly Eggnog",
     "Glacier Egg",
     "Snow Leopard",
+    "Christmas Spriggan",
     "Wreath Walkway",
-    "Christmas Sprinkler"
+    "Peppermint Fence",
+    "Christmas Sprinkler",
+    "Gingerbread Stall"
 }
 
 local seedShops = {"ChristmastSeedsShop", "Christmast2026.ChristmastSeedsShop", "Christmas Seeds Shop", "Snowy Seeds Shop"}
