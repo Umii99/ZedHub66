@@ -41,11 +41,9 @@ getgenv().ZedHubConfig = {
     GiveASeed = false,
     AutoShovel = false,
     ShadyScarecrowMode = "GOLD_EGG_SEED",
-    AncientTrials = {
+    NaughtyOrNice = {
         AutoCollectRequiredFruits = false,
         AutoSubmit = false,
-        AutoClaimChest = false,
-        AutoClaimOrb = false,
         Token = 1
     },
     AnubisScale = {
@@ -120,9 +118,9 @@ local enabled = {
 }
 
 local requiredPlantCollectActive = false
-local ancientTrialsCollectActive = false
+local naughtyOrNiceCollectActive = false
 local ancientArcSubmitBusy = false
-local ancientTrialsSubmitBusy = false
+local naughtyOrNiceSubmitBusy = false
 local ancientArcRestartBusy = false
 local christmasSubmitAllBusy = false
 
@@ -130,12 +128,12 @@ local function IsRequiredPlantCollectActive()
     return requiredPlantCollectActive == true
 end
 
-local function IsAncientTrialsCollectActive()
-    return ancientTrialsCollectActive == true
+local function IsNaughtyOrNiceCollectActive()
+    return naughtyOrNiceCollectActive == true
 end
 
-local function IsAncientTrialsSubmitActive()
-    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AncientTrials and getgenv().ZedHubConfig.AncientTrials.AutoSubmit == true)
+local function IsNaughtyOrNiceSubmitActive()
+    return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.NaughtyOrNice and getgenv().ZedHubConfig.NaughtyOrNice.AutoSubmit == true)
 end
 
 local function IsAncientArcRestartActive()
@@ -790,7 +788,7 @@ local m = {
     stalky = {"beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"}
 }
 
--- MEKANIK AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALSMODEL, REFRESH DISAMAKAN 0.6s)
+-- MEKANIK AUTO COLECTION REQUIRE FRUITS (NAUGHTY OR NICE / ANCIENTTRIALSMODEL)
 local trialPhys, trialTrs, trialLt = {}, {}, 0
 
 local function trialTraits()
@@ -798,7 +796,7 @@ local function trialTraits()
     trialLt = tick()
     local o, s = {}, {}
     for _, v in ipairs(workspace:GetDescendants()) do
-        if v.Name == "AncientTrialsModel" or v.Name == "AncientTrials" then
+        if v.Name == "AncientTrialsModel" or v.Name == "AncientTrials" or v.Name == "NaughtyOrNiceModel" or v.Name == "NaughtyOrNice" then
             for _, u in ipairs(v:GetDescendants()) do
                 if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
                     local cleanText = StripRichText(u.Text)
@@ -962,26 +960,29 @@ local function FireAncientArcRestart(restartRemote)
     return ok
 end
 
-local function FindAncientTrialsSubmitRemote()
+-- =========================================================================
+-- NAUGHTY OR NICE AUTO SUBMIT ("All" TANPA EQUIP - LOGIKA UJI COBA)
+-- =========================================================================
+local function FindNaughtyOrNiceSubmitRemote()
     local found = nil
     pcall(function()
-        local eventsRoot = gameEvents:FindFirstChild("Events")
-        local anubisEvent = eventsRoot and eventsRoot:FindFirstChild("AnubisEvent")
-        local ancientTrials = anubisEvent and anubisEvent:FindFirstChild("AncientTrials")
+        local eventsRoot = gameEvents and gameEvents:FindFirstChild("Events")
+        local xmasEvent = eventsRoot and eventsRoot:FindFirstChild("Christmas2026Event")
+        local naughtyOrNice = xmasEvent and xmasEvent:FindFirstChild("NaughtyOrNice")
 
-        if ancientTrials then
-            local direct = ancientTrials:FindFirstChild("TrialsSubmit")
+        if naughtyOrNice then
+            local direct = naughtyOrNice:FindFirstChild("Submit")
             if direct and direct:IsA("RemoteEvent") then
                 found = direct
                 return
             end
         end
 
-        local searchRoots = { ancientTrials, anubisEvent, eventsRoot, gameEvents, ReplicatedStorage }
+        local searchRoots = { naughtyOrNice, xmasEvent, eventsRoot, gameEvents, ReplicatedStorage }
         for _, root in ipairs(searchRoots) do
             if root then
                 for _, desc in ipairs(root:GetDescendants()) do
-                    if desc.Name == "TrialsSubmit" and desc:IsA("RemoteEvent") then
+                    if desc.Name == "Submit" and desc:IsA("RemoteEvent") and desc:GetFullName():lower():find("naughtyornice", 1, true) then
                         found = desc
                         return
                     end
@@ -992,19 +993,20 @@ local function FindAncientTrialsSubmitRemote()
     return found
 end
 
-local function FireAncientTrialsSubmit(submitRemote)
-    if not submitRemote or not submitRemote:IsA("RemoteEvent") or ancientTrialsSubmitBusy then
+local function FireNaughtyOrNiceSubmit(submitRemote)
+    local targetRem = submitRemote or FindNaughtyOrNiceSubmitRemote()
+    if not targetRem or not targetRem:IsA("RemoteEvent") or naughtyOrNiceSubmitBusy then
         return false
     end
 
-    ancientTrialsSubmitBusy = true
+    naughtyOrNiceSubmitBusy = true
     local ok = pcall(function()
-        if not IsAncientTrialsSubmitActive() then
+        if not IsNaughtyOrNiceSubmitActive() then
             return
         end
-        submitRemote:FireServer("All")
+        targetRem:FireServer("All")
     end)
-    ancientTrialsSubmitBusy = false
+    naughtyOrNiceSubmitBusy = false
     return ok
 end
 
@@ -1912,31 +1914,25 @@ CreateToggle(SecChristmasShop, "Auto Submit All Festive Fruit", function(state)
     end
 end)
 
-local SecAncientTrials = CreateAccordionSection(TabEvent, "ANCIENT TRIALS")
-CreateToggle(SecAncientTrials, "Auto Colection Require Fruits", function(state)
-    ancientTrialsCollectActive = (state == true)
-    getgenv().ZedHubConfig.AncientTrials.AutoCollectRequiredFruits = state
+local SecNaughtyOrNice = CreateAccordionSection(TabEvent, "NAUGHTY OR NICE")
+CreateToggle(SecNaughtyOrNice, "Auto Colection Require Fruits", function(state)
+    naughtyOrNiceCollectActive = (state == true)
+    getgenv().ZedHubConfig.NaughtyOrNice.AutoCollectRequiredFruits = state
     if state then
         trialLt = 0
     end
 end)
-CreateToggle(SecAncientTrials, "Auto Submit", function(state)
+CreateToggle(SecNaughtyOrNice, "Auto Submit", function(state)
     local active = (state == true)
-    getgenv().ZedHubConfig.AncientTrials.AutoSubmit = active
+    getgenv().ZedHubConfig.NaughtyOrNice.AutoSubmit = active
     if active then
-        local trialsRemote = FindAncientTrialsSubmitRemote()
-        if trialsRemote then
+        local naughtyRemote = FindNaughtyOrNiceSubmitRemote()
+        if naughtyRemote then
             task.spawn(function()
-                pcall(FireAncientTrialsSubmit, trialsRemote)
+                pcall(FireNaughtyOrNiceSubmit, naughtyRemote)
             end)
         end
     end
-end)
-CreateToggle(SecAncientTrials, "Auto Claim Chest", function(state)
-    getgenv().ZedHubConfig.AncientTrials.AutoClaimChest = state
-end)
-CreateToggle(SecAncientTrials, "Auto Claim Orb", function(state)
-    getgenv().ZedHubConfig.AncientTrials.AutoClaimOrb = state
 end)
 
 local SecAnubisScale = CreateAccordionSection(TabEvent, "ANUBIS SCALE")
@@ -2473,11 +2469,11 @@ task.spawn(function()
     end
 end)
 
--- LOOP AUTO COLECTION REQUIRE FRUITS (ANCIENTTRIALSMODEL, REFRESH DISAMAKAN 0.6s)
+-- LOOP AUTO COLECTION REQUIRE FRUITS (NAUGHTY OR NICE)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
         local w = 0.35
-        if not IsAncientTrialsCollectActive() then
+        if not IsNaughtyOrNiceCollectActive() then
             w = 0.35
         elseif maxInv() then
             w = 1
@@ -2496,20 +2492,20 @@ task.spawn(function()
                 if #l > 0 then
                     for _, d in ipairs(trialPhys) do
                         for _, p in ipairs(d:GetChildren()) do
-                            if not IsAncientTrialsCollectActive() then break end
+                            if not IsNaughtyOrNiceCollectActive() then break end
                             if p:GetAttribute("Favorited") ~= true and hit(p, l) then
                                 for _, fn in ipairs({"Fruits", "Fruit_Spawn"}) do
                                     local f = p:FindFirstChild(fn)
                                     if f then
                                         for _, it in ipairs(f:GetDescendants()) do
-                                            if not IsAncientTrialsCollectActive() then break end
+                                            if not IsNaughtyOrNiceCollectActive() then break end
                                             if (it:IsA("BasePart") or it:IsA("Model")) and it:GetAttribute("Favorited") ~= true then
                                                 pcall(rem.FireServer, rem, {it})
                                                 task.wait(0.025)
                                             end
                                         end
                                     end
-                                    if not IsAncientTrialsCollectActive() then break end
+                                    if not IsNaughtyOrNiceCollectActive() then break end
                                 end
                             end
                         end
@@ -2551,17 +2547,17 @@ task.spawn(function()
     end
 end)
 
--- LOOP AUTO SUBMIT ANCIENT TRIALS ("All")
+-- LOOP AUTO SUBMIT NAUGHTY OR NICE ("All" TANPA EQUIP - LOGIKA UJI COBA)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
-        if IsAncientTrialsSubmitActive() then
-            local trialsRemote = FindAncientTrialsSubmitRemote()
-            if trialsRemote then
-                pcall(FireAncientTrialsSubmit, trialsRemote)
+        if IsNaughtyOrNiceSubmitActive() then
+            local naughtyRemote = FindNaughtyOrNiceSubmitRemote()
+            if naughtyRemote then
+                pcall(FireNaughtyOrNiceSubmit, naughtyRemote)
             end
-            task.wait(1.5)
+            task.wait(0.5)
         else
-            task.wait(0.35)
+            task.wait(0.2)
         end
     end
 end)
@@ -3356,4 +3352,4 @@ task.defer(function()
     end
 end)
 
-print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + CHRISTMAST GIFT & Auto Colection Festive Fruit + Anti AFK Ready!")
+print("ZedHub Purple Dahlia Transparent UI + Chrismast Seed & Jingle Bells Shop + 3 Shop Fixed + CHRISTMAST GIFT & Naughty Or Nice Ready!")
