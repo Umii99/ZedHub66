@@ -783,57 +783,6 @@ local toolFunction = {
     end
 }
 
-local m = {
-    fruit = {"blueberry", "coconut", "mango", "dragon fruit", "strawberry", "apple", "banana", "pear", "peach", "plum", "cherry", "pineapple", "watermelon", "grape", "sugar apple", "fig", "papaya", "avocado", "kiwi", "melon"},
-    woody = {"coconut", "mango", "apple", "pear", "peach", "plum", "cherry", "avocado", "fig", "papaya", "olive", "banana", "oak", "birch", "pine", "spruce", "cedar", "maple", "willow"},
-    tropical = {"coconut", "banana", "mango", "pineapple", "papaya", "guava", "dragon fruit", "passionfruit", "starfruit", "avocado", "kiwi", "lychee"},
-    sweet = {"strawberry", "raspberry", "apple", "peach", "mango", "banana", "pineapple", "watermelon", "grape", "sugar apple", "fig", "melon", "cherry"},
-    berry = {"strawberry", "blueberry", "raspberry", "blackberry", "cranberry", "gooseberry", "elderberry", "mulberry"},
-    root = {"carrot", "turnip", "radish", "beet", "parsnip", "yam", "potato", "ginger"},
-    vegetable = {"carrot", "tomato", "potato", "onion", "garlic", "cabbage", "lettuce", "spinach", "kale", "corn", "pepper", "chili", "cucumber", "pumpkin", "squash", "beanstalk"},
-    flower = {"rose", "tulip", "lily", "daisy", "sunflower", "orchid", "dahlia", "hibiscus", "lotus", "marigold", "daffodil"},
-    leafy = {"mango", "strawberry", "blueberry", "sugar apple", "tomato", "beanstalk"},
-    stalky = {"beanstalk", "bamboo", "corn", "sugarcane", "sugar cane", "reed", "stalk"}
-}
-
--- MEKANIK AUTO COLECTION REQUIRE FRUITS (NAUGHTY OR NICE / ANCIENTTRIALSMODEL)
-local trialPhys, trialTrs, trialLt = {}, {}, 0
-
-local function trialTraits()
-    if tick() - trialLt < 0.6 then return trialTrs end
-    trialLt = tick()
-    local o, s = {}, {}
-    for _, v in ipairs(workspace:GetDescendants()) do
-        if v.Name == "AncientTrialsModel" or v.Name == "AncientTrials" or v.Name == "NaughtyOrNiceModel" or v.Name == "NaughtyOrNice" then
-            for _, u in ipairs(v:GetDescendants()) do
-                if (u:IsA("TextLabel") or u:IsA("TextButton")) and u.Text:lower():find("looking for", 1, true) then
-                    local cleanText = StripRichText(u.Text)
-                    local t = cleanText:match("[Ll]ooking%s+for%s+(.-)%s+[Pp]lants?")
-                    if t then
-                        t = t:gsub("^%s*(.-)%s*$", "%1"):lower()
-                        if t ~= "" and not s[t] then
-                            s[t] = true
-                            table.insert(o, t)
-                        end
-                    end
-                end
-            end
-        end
-    end
-    trialTrs = o
-    return trialTrs
-end
-
-local function hit(p, l)
-    local n = p.Name:lower()
-    for _, t in ipairs(l) do
-        if n:find(t, 1, true) then return true end
-        for _, w in ipairs(m[t] or {}) do
-            if n:find(w, 1, true) then return true end
-        end
-    end
-end
-
 local function IsRequiredSubmitPlantActive()
     return (getgenv().ZedHubConfig and getgenv().ZedHubConfig.AutoSubmit == true)
         or (enabled["Auto Submit Required Fruit"] == true)
@@ -850,6 +799,164 @@ local function FindCollectRemote()
         return fallback
     end
     return nil
+end
+
+-- =========================================================================
+-- MEKANIK AUTO COLECTION REQUIRE FRUITS - NAUGHTY OR NICE (LOGIKA UJI COBA TANPA NOTIF)
+-- =========================================================================
+do
+    local nnFolders, nnLastScan, nnCurName, nnCurMut, nnCurKg, nnBusy = {}, 0, nil, nil, nil, false
+
+    local NN_MUTS = {
+        "Ornamented","Wet","Frozen","Chilled","Shocked","Moonlit","Golden","Rainbow",
+        "Pollinated","HoneyGlazed","Heavenly","Choc","Burnt","Cooked","Sundried",
+        "Windstruck","Twisted","Cloudtouched","Amber","Ceramic","Clay","Sandy",
+        "Verdant","Paradisal","Aurora","Galactic","Celestial","Disco","Zombified",
+        "Molten","Alienlike","Voidtouched","Dawnbound","Subzero","Static",
+        "Tempestuous","Infected","Friendbound","Tranquil","Corrupt","Bloom",
+        "Jackpot","Radioactive","Foxfire","Glimmering","Luminous","Cracked",
+        "Spooky","Ghostly","Vamp","Batty","Blight","Snowy","Icy","Frost"
+    }
+
+    local function parseNNRequirement(t)
+        t = StripRichText(t)
+        local w, full = t:match("([%d]+[%,%.]?[%d]*)%s*[kK][gG]%+?%s+([A-Za-z][A-Za-z%s'%-]-)[!%[%]\n]")
+        if not w then
+            w, full = t:match("([%d]+[%,%.]?[%d]*)%s*[kK][gG]%+?%s+([A-Za-z][A-Za-z%s'%-]+)")
+        end
+        if not (w and full) then
+            return nil, nil, nil
+        end
+        full = full:gsub("^%s*(.-)%s*$", "%1")
+        local foundMut
+        for _, m in ipairs(NN_MUTS) do
+            if full:lower():sub(1, #m + 1) == m:lower() .. " " then
+                foundMut = m
+                full = full:sub(#m + 2):gsub("^%s*(.-)%s*$", "%1")
+                break
+            end
+        end
+        return full, foundMut, tonumber((w:gsub(",", ".")))
+    end
+
+    local function hasNNMutation(obj, mut)
+        if not mut then return true end
+        local mLow = mut:lower()
+        if obj:GetAttribute(mut) == true or obj:GetAttribute(mLow) == true then
+            return true
+        end
+        for k, v in pairs(obj:GetAttributes()) do
+            if tostring(k):lower():find(mLow, 1, true) and v ~= false and v ~= nil then
+                return true
+            end
+            if tostring(v):lower():find(mLow, 1, true) then
+                return true
+            end
+        end
+        for _, d in ipairs(obj:GetDescendants()) do
+            if d.Name:lower():find(mLow, 1, true) then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function scanLatestNNRequirement()
+        local bN, bM, bW
+        pcall(function()
+            for _, v in ipairs(PlayerGui:GetDescendants()) do
+                if v:IsA("TextLabel") and v.Visible and v.TextTransparency < 0.9 and v.Text:find("kg+", 1, true) then
+                    local n, m, w = parseNNRequirement(v.Text)
+                    if n and w then
+                        bN, bM, bW = n, m, w
+                    end
+                end
+            end
+            if not bN then
+                for _, v in ipairs(workspace:GetDescendants()) do
+                    if v:IsA("TextLabel") and v.Text:find("kg+", 1, true) then
+                        local n, m, w = parseNNRequirement(v.Text)
+                        if n and w then
+                            bN, bM, bW = n, m, w
+                        end
+                    end
+                end
+            end
+        end)
+        if bN and bW then
+            nnCurName, nnCurMut, nnCurKg = bN, bM, bW
+        end
+        return nnCurName, nnCurMut, nnCurKg
+    end
+
+    rawset(getgenv(), "ZedResetNaughtyOrNiceCache", function()
+        nnLastScan = 0
+        nnCurName, nnCurMut, nnCurKg = nil, nil, nil
+    end)
+
+    rawset(getgenv(), "ZedHarvestNaughtyOrNiceOnce", function()
+        if nnBusy or not IsNaughtyOrNiceCollectActive() then
+            return
+        end
+        if maxInv() then
+            return
+        end
+        local rem = FindCollectRemote()
+        if not rem then
+            return
+        end
+
+        local name, mut, minKg = scanLatestNNRequirement()
+        if not (name and minKg) then
+            return
+        end
+
+        nnBusy = true
+        pcall(function()
+            if (os.clock() - nnLastScan) > 5 or #nnFolders == 0 or not nnFolders[1].Parent then
+                nnLastScan = os.clock()
+                table.clear(nnFolders)
+                for _, d in ipairs(workspace:GetDescendants()) do
+                    if d.Name == "Plants_Physical" then
+                        table.insert(nnFolders, d)
+                    end
+                end
+            end
+
+            local batch = {}
+            local nameLower = name:lower()
+
+            for _, f in ipairs(nnFolders) do
+                if not IsNaughtyOrNiceCollectActive() then break end
+                for _, pl in ipairs(f:GetChildren()) do
+                    if not IsNaughtyOrNiceCollectActive() then break end
+                    if pl.Name:lower():find(nameLower, 1, true) and pl:GetAttribute("Favorited") ~= true then
+                        local sub = pl:FindFirstChild("Fruits") or pl:FindFirstChild("Fruit_Spawn")
+                        if sub and #sub:GetChildren() > 0 then
+                            for _, fr in ipairs(sub:GetChildren()) do
+                                local w = fr:GetAttribute("Weight") or fr:GetAttribute("Kg")
+                                if fr:GetAttribute("Favorited") ~= true
+                                    and (not w or tonumber(w) >= minKg)
+                                    and hasNNMutation(fr, mut) then
+                                    table.insert(batch, fr)
+                                end
+                            end
+                        else
+                            local w = pl:GetAttribute("Weight") or pl:GetAttribute("Kg")
+                            if (not w or tonumber(w) >= minKg) and hasNNMutation(pl, mut) then
+                                table.insert(batch, pl)
+                            end
+                        end
+                    end
+                end
+            end
+
+            if #batch > 0 and IsNaughtyOrNiceCollectActive() then
+                pcall(rem.FireServer, rem, batch)
+            end
+        end)
+        nnBusy = false
+    end)
 end
 
 -- =========================================================================
@@ -1927,7 +2034,16 @@ CreateToggle(SecNaughtyOrNice, "Auto Colection Require Fruits", function(state)
     naughtyOrNiceCollectActive = (state == true)
     getgenv().ZedHubConfig.NaughtyOrNice.AutoCollectRequiredFruits = state
     if state then
-        trialLt = 0
+        local resetFn = rawget(getgenv(), "ZedResetNaughtyOrNiceCache")
+        if type(resetFn) == "function" then
+            pcall(resetFn)
+        end
+        local harvestFn = rawget(getgenv(), "ZedHarvestNaughtyOrNiceOnce")
+        if type(harvestFn) == "function" then
+            task.spawn(function()
+                pcall(harvestFn)
+            end)
+        end
     end
 end)
 CreateToggle(SecNaughtyOrNice, "Auto Submit", function(state)
@@ -2477,51 +2593,22 @@ task.spawn(function()
     end
 end)
 
--- LOOP AUTO COLECTION REQUIRE FRUITS (NAUGHTY OR NICE)
+-- LOOP AUTO COLECTION REQUIRE FRUITS (NAUGHTY OR NICE - LOGIKA UJI COBA TANPA NOTIF)
 task.spawn(function()
     while ScreenGui and ScreenGui.Parent do
-        local w = 0.35
-        if not IsNaughtyOrNiceCollectActive() then
-            w = 0.35
-        elseif maxInv() then
-            w = 1
-        else
-            local rem = FindCollectRemote()
-            if rem then
-                if #trialPhys == 0 or not trialPhys[1].Parent then
-                    trialPhys = {}
-                    for _, d in ipairs(workspace:GetDescendants()) do
-                        if d.Name == "Plants_Physical" then
-                            table.insert(trialPhys, d)
-                        end
-                    end
+        if IsNaughtyOrNiceCollectActive() then
+            if maxInv() then
+                task.wait(1)
+            else
+                local fn = rawget(getgenv(), "ZedHarvestNaughtyOrNiceOnce")
+                if type(fn) == "function" then
+                    pcall(fn)
                 end
-                local l = trialTraits()
-                if #l > 0 then
-                    for _, d in ipairs(trialPhys) do
-                        for _, p in ipairs(d:GetChildren()) do
-                            if not IsNaughtyOrNiceCollectActive() then break end
-                            if p:GetAttribute("Favorited") ~= true and hit(p, l) then
-                                for _, fn in ipairs({"Fruits", "Fruit_Spawn"}) do
-                                    local f = p:FindFirstChild(fn)
-                                    if f then
-                                        for _, it in ipairs(f:GetDescendants()) do
-                                            if not IsNaughtyOrNiceCollectActive() then break end
-                                            if (it:IsA("BasePart") or it:IsA("Model")) and it:GetAttribute("Favorited") ~= true then
-                                                pcall(rem.FireServer, rem, {it})
-                                                task.wait(0.025)
-                                            end
-                                        end
-                                    end
-                                    if not IsNaughtyOrNiceCollectActive() then break end
-                                end
-                            end
-                        end
-                    end
-                end
+                task.wait(0.6)
             end
+        else
+            task.wait(0.35)
         end
-        task.wait(w)
     end
 end)
 
