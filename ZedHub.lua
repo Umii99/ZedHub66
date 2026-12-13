@@ -1,5 +1,5 @@
 --[[
-    ZEDHUB - PURPLE DAHLIA TRANSPARENT UI (SPEED HUB GLASS STYLE + CHRISTMAS SEED & JINGLE BELLS SHOP + 3 SHOP AUTO BUY FIXED + ANTI AFK)
+    ZEDHUB - PURPLE DAHLIA TRANSPARENT UI (SPEED HUB GLASS STYLE + CHRISTMAS SEED & JINGLE BELLS SHOP + 3 SHOP AUTO BUY FIXED + ANTI AFK + NEON Z CIRCLE MINIMIZE)
 ]]
 
 local Players = game:GetService("Players")
@@ -1222,33 +1222,34 @@ ScreenGui.Name = "ZedHubStrictUI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = PlayerGui
 
+-- =========================================================================
+-- FLOATING MINIMIZE BUTTON: LINGKARAN NEON UNGU + KRISTAL "Z"
+-- =========================================================================
 local FloatingBtn = Instance.new("TextButton")
 FloatingBtn.Name = "FloatingBtn"
 FloatingBtn.Parent = ScreenGui
-FloatingBtn.BackgroundColor3 = DahliaBgMain
-FloatingBtn.BackgroundTransparency = 0.28
+FloatingBtn.BackgroundColor3 = Color3.fromRGB(24, 8, 42)
+FloatingBtn.BackgroundTransparency = 0.18
 FloatingBtn.BorderSizePixel = 0
-FloatingBtn.Position = UDim2.new(0, 15, 0, 15)
-FloatingBtn.Size = UDim2.new(0, 126, 0, 40)
+FloatingBtn.Position = UDim2.new(0, 18, 0, 18)
+FloatingBtn.Size = UDim2.new(0, 56, 0, 56)
 FloatingBtn.Visible = false
 FloatingBtn.ZIndex = 2
-FloatingBtn.Font = Enum.Font.GothamBold
-FloatingBtn.Text = "🪐 ZedHub"
-FloatingBtn.TextColor3 = Color3.fromRGB(250, 242, 255)
-FloatingBtn.TextSize = 15
-Instance.new("UICorner", FloatingBtn).CornerRadius = UDim.new(0, 8)
+FloatingBtn.AutoButtonColor = false
+FloatingBtn.Text = ""
+Instance.new("UICorner", FloatingBtn).CornerRadius = UDim.new(1, 0)
 
 local FloatingShadow = Instance.new("Frame")
 FloatingShadow.Name = "FloatingShadow"
 FloatingShadow.Parent = ScreenGui
 FloatingShadow.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-FloatingShadow.BackgroundTransparency = 0.65
+FloatingShadow.BackgroundTransparency = 0.58
 FloatingShadow.BorderSizePixel = 0
-FloatingShadow.Position = UDim2.new(0, 11, 0, 11)
-FloatingShadow.Size = UDim2.new(0, FloatingBtn.Size.X.Offset + 8, 0, FloatingBtn.Size.Y.Offset + 8)
+FloatingShadow.Position = UDim2.new(0, 14, 0, 14)
+FloatingShadow.Size = UDim2.new(0, 64, 0, 64)
 FloatingShadow.Visible = false
 FloatingShadow.ZIndex = 1
-Instance.new("UICorner", FloatingShadow).CornerRadius = UDim.new(0, 11)
+Instance.new("UICorner", FloatingShadow).CornerRadius = UDim.new(1, 0)
 
 local FloatingShadowGradient = Instance.new("UIGradient")
 FloatingShadowGradient.Color = ColorSequence.new({
@@ -1265,11 +1266,95 @@ FloatingShadowGradient.Parent = FloatingShadow
 local FloatingStroke = Instance.new("UIStroke")
 FloatingStroke.Parent = FloatingBtn
 FloatingStroke.Color = Color3.fromRGB(255, 255, 255)
-FloatingStroke.Thickness = 2
+FloatingStroke.Thickness = 2.2
 
 local FloatingStrokeGradient = Instance.new("UIGradient")
 FloatingStrokeGradient.Color = FloatingShadowGradient.Color
 FloatingStrokeGradient.Parent = FloatingStroke
+
+-- Cincin Energi Dalam 1 (Neon Ungu Terang)
+local FloatingInnerRing1 = Instance.new("Frame")
+FloatingInnerRing1.Name = "InnerRing1"
+FloatingInnerRing1.Parent = FloatingBtn
+FloatingInnerRing1.BackgroundColor3 = Color3.fromRGB(48, 16, 82)
+FloatingInnerRing1.BackgroundTransparency = 0.45
+FloatingInnerRing1.BorderSizePixel = 0
+FloatingInnerRing1.AnchorPoint = Vector2.new(0.5, 0.5)
+FloatingInnerRing1.Position = UDim2.new(0.5, 0, 0.5, 0)
+FloatingInnerRing1.Size = UDim2.new(0, 46, 0, 46)
+FloatingInnerRing1.ZIndex = 3
+Instance.new("UICorner", FloatingInnerRing1).CornerRadius = UDim.new(1, 0)
+
+local InnerRing1Stroke = Instance.new("UIStroke")
+InnerRing1Stroke.Parent = FloatingInnerRing1
+InnerRing1Stroke.Color = Color3.fromRGB(216, 180, 254)
+InnerRing1Stroke.Thickness = 1.4
+InnerRing1Stroke.Transparency = 0.15
+
+local InnerRing1Grad = Instance.new("UIGradient")
+InnerRing1Grad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.35, Color3.fromRGB(192, 132, 252)),
+    ColorSequenceKeypoint.new(0.70, Color3.fromRGB(126, 34, 206)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 255, 255)),
+})
+InnerRing1Grad.Parent = InnerRing1Stroke
+
+-- Cincin Energi Dalam 2 (Orbit Tipis Berputar)
+local FloatingInnerRing2 = Instance.new("Frame")
+FloatingInnerRing2.Name = "InnerRing2"
+FloatingInnerRing2.Parent = FloatingBtn
+FloatingInnerRing2.BackgroundTransparency = 1
+FloatingInnerRing2.BorderSizePixel = 0
+FloatingInnerRing2.AnchorPoint = Vector2.new(0.5, 0.5)
+FloatingInnerRing2.Position = UDim2.new(0.5, 0, 0.5, 0)
+FloatingInnerRing2.Size = UDim2.new(0, 39, 0, 39)
+FloatingInnerRing2.ZIndex = 4
+Instance.new("UICorner", FloatingInnerRing2).CornerRadius = UDim.new(1, 0)
+
+local InnerRing2Stroke = Instance.new("UIStroke")
+InnerRing2Stroke.Parent = FloatingInnerRing2
+InnerRing2Stroke.Color = Color3.fromRGB(233, 213, 255)
+InnerRing2Stroke.Thickness = 1
+InnerRing2Stroke.Transparency = 0.3
+
+local InnerRing2Grad = Instance.new("UIGradient")
+InnerRing2Grad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(168, 85, 247)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(168, 85, 247)),
+})
+InnerRing2Grad.Parent = InnerRing2Stroke
+
+-- Huruf "Z" Kristal Ungu Bercahaya di Tengah
+local FloatingZLabel = Instance.new("TextLabel")
+FloatingZLabel.Name = "ZCrystalLabel"
+FloatingZLabel.Parent = FloatingBtn
+FloatingZLabel.BackgroundTransparency = 1
+FloatingZLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+FloatingZLabel.Position = UDim2.new(0.5, 0, 0.5, -1)
+FloatingZLabel.Size = UDim2.new(0, 44, 0, 44)
+FloatingZLabel.Font = Enum.Font.Bodoni
+FloatingZLabel.Text = "Z"
+FloatingZLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+FloatingZLabel.TextSize = 31
+FloatingZLabel.ZIndex = 5
+
+local FloatingZGradient = Instance.new("UIGradient")
+FloatingZGradient.Rotation = 90
+FloatingZGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.45, Color3.fromRGB(232, 198, 255)),
+    ColorSequenceKeypoint.new(0.75, Color3.fromRGB(192, 132, 252)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(245, 230, 255)),
+})
+FloatingZGradient.Parent = FloatingZLabel
+
+local FloatingZStroke = Instance.new("UIStroke")
+FloatingZStroke.Parent = FloatingZLabel
+FloatingZStroke.Color = Color3.fromRGB(168, 85, 247)
+FloatingZStroke.Thickness = 1.6
+FloatingZStroke.Transparency = 0.15
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
@@ -3050,6 +3135,8 @@ RunService.RenderStepped:Connect(function(deltaTime)
     RainbowShadowGradient.Rotation = rainbowAngle
     FloatingStrokeGradient.Rotation = rainbowAngle
     FloatingShadowGradient.Rotation = rainbowAngle
+    InnerRing1Grad.Rotation = (rainbowAngle * 1.4) % 360
+    InnerRing2Grad.Rotation = (360 - ((rainbowAngle * 1.8) % 360)) % 360
 
     for _, grad in ipairs(popupRainbowGradients) do
         if grad and grad.Parent then
