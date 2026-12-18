@@ -2,12 +2,7 @@
     ZedHub UI - Grow a Garden: GAG MAIN
     Style: Trade World Glass (Purple Dahlia Transparent + Animated Rainbow Border)
     Side Pop-up Dropdown (Click Outside to Close) + Floating Serif "Z" Minimize Button
-    All GAG MAIN Features Preserved:
-    - Christmas Gift, Christmas Seeds & Jingle Bells Shop, Naughty or Nice, Anubis Scale, Turkey Hunt
-    - 3 Main Shops (Seed, Egg, Gear) with Category Filter & Stock Checker
-    - Auto Selling & Prevent Mode
-    - Settings (Performance Mode, Discord Webhook, Anti AFK)
-    - Info (Profile, System Status, Social Links, Live Console Log)
+    All GAG MAIN Features Preserved + FIXED Stock Checker & 3 Shop Auto Buy
 ]]
 
 local Players = game:GetService("Players")
@@ -1420,7 +1415,7 @@ AddToggle(AfkSec, "Anti AFK Protection", false, function(active)
 end)
 
 SelectInfo()
-AppendConsoleLog("ZedHub GAG MAIN (Trade World Style) initialized.")
+AppendConsoleLog("ZedHub GAG MAIN (Trade World Style - Shop Fixed) initialized.")
 
 -- =========================================================================
 -- BACKEND LOOPS (100% GAG MAIN LOGIC PRESERVED)
@@ -1507,48 +1502,97 @@ Fn14(function()
     task.wait(tonumber(enabled["Delay To Sell Inventory"]) or 1)
 end)
 
--- Stock Checkers (Seed / Gear / Egg)
+-- =========================================================================
+-- FIXED STOCK CHECKERS (SEED / GEAR / EGG) & 3 SHOP AUTO BUY LOOPS
+-- =========================================================================
 local function HasStockInFrame(itemFrame)
     if not itemFrame then return false end
+
     for _, attrName in ipairs({"Stock", "Amount", "Quantity", "Remaining"}) do
         local val = itemFrame:GetAttribute(attrName)
-        if type(val) == "number" then return val > 0 end
-    end
-    for _, desc in ipairs(itemFrame:GetDescendants()) do
-        if desc:IsA("TextLabel") and desc.Text ~= "" then
-            local txt = desc.Text:lower():gsub("^%s*(.-)%s*$", "%1")
-            if txt == "no stock" or txt == "sold out" or txt == "out of stock" or txt:match("^[xX]%s*0") or txt:match("^0%s*[xX]") then
-                return false
-            end
-            local n = txt:match("^[xX]%s*(%d+)") or txt:match("^(%d+)%s*[xX]") or txt:match("stock%s*:%s*(%d+)")
-            if n and tonumber(n) > 0 then return true end
+        if type(val) == "number" then
+            return val > 0
         end
     end
+
+    local foundPositive = false
+    local foundZeroOrNoStock = false
+
+    for _, desc in ipairs(itemFrame:GetDescendants()) do
+        if (desc:IsA("TextLabel") or desc:IsA("TextButton")) and desc.Text ~= "" then
+            local raw = tostring(desc.Text)
+            local txt = raw:lower():gsub("^%s*(.-)%s*$", "%1")
+            local dName = desc.Name:lower()
+
+            if dName:find("stock", 1, true) or txt:find("stock", 1, true) or txt:match("^[xX]%s*%d+") or txt:match("^%d+%s*[xX]") then
+                if txt == "no stock" or txt == "sold out" or txt == "out of stock"
+                    or txt:match("^[xX]%s*0%s*stock") or txt:match("^0%s*[xX]%s*stock")
+                    or txt:match("^[xX]%s*0$") or txt:match("^0%s*[xX]$") then
+                    foundZeroOrNoStock = true
+                else
+                    local n = txt:match("^[xX]%s*(%d+)")
+                        or txt:match("^(%d+)%s*[xX]")
+                        or txt:match("stock%s*:%s*(%d+)")
+                        or txt:match("(%d+)")
+                    if n and tonumber(n) > 0 then
+                        foundPositive = true
+                    end
+                end
+            end
+        end
+    end
+
+    if foundPositive then return true end
+    if foundZeroOrNoStock then return false end
     return false
 end
 
 local function GetStockGeneric(scroll, filterList)
     if not scroll or not scroll.Parent then return nil end
+
+    local gShop = rawget(getgenv(), "shop")
+    if type(gShop) == "table" and type(gShop.GetStockGeneric) == "function" then
+        local ok, res = pcall(gShop.GetStockGeneric, scroll, "Normal", filterList)
+        if ok and res then return res end
+    end
+
     local isBuyAll = (filterList == "no")
     local lookup = {}
+
     if not isBuyAll then
         if type(filterList) ~= "table" or #filterList == 0 then return nil end
         for _, name in ipairs(filterList) do
-            lookup[CanonicalItemKey(name)] = true
-            lookup[StripSuffixKey(name)] = true
+            if type(name) == "string" and name ~= "" then
+                lookup[CanonicalItemKey(name)] = true
+                lookup[StripSuffixKey(name)] = true
+            end
         end
     end
+
     for _, child in ipairs(scroll:GetChildren()) do
         if child:IsA("GuiObject") and not child:IsA("UIComponent") then
             local rawName = child.Name
-            local cleanName = StipFlavourText(rawName) or rawName
-            if not IsBlockedShopLabel(cleanName, false, false) then
-                if (isBuyAll or lookup[CanonicalItemKey(rawName)] or lookup[CanonicalItemKey(cleanName)] or lookup[StripSuffixKey(cleanName)]) and HasStockInFrame(child) then
+            local lowerName = rawName:lower()
+
+            if not lowerName:find("padding", 1, true)
+                and not lowerName:find("layout", 1, true)
+                and not lowerName:find("template", 1, true)
+                and not lowerName:find("sample", 1, true)
+                and not lowerName:find("divider", 1, true) then
+
+                local cleanName = StipFlavourText(rawName) or rawName
+                local matched = isBuyAll
+                    or lookup[CanonicalItemKey(rawName)]
+                    or lookup[CanonicalItemKey(cleanName)]
+                    or lookup[StripSuffixKey(cleanName)]
+
+                if matched and HasStockInFrame(child) then
                     return rawName
                 end
             end
         end
     end
+
     return nil
 end
 
@@ -1560,7 +1604,9 @@ local function HasEggStockInFrame(itemFrame)
             if dName == "stock_text" or dName:find("stock", 1, true) then
                 local raw = tostring(desc.Text or "")
                 local low = raw:lower()
-                if low:find("no stock", 1, true) or low:find("x0", 1, true) then return false end
+                if low:find("no stock", 1, true) or low:find("x0", 1, true) then
+                    return false
+                end
                 local qty = raw:match("[xX]%s*(%d+)") or raw:match("(%d+)%s*[xX]") or raw:match("(%d+)")
                 if qty and tonumber(qty) > 0 then return true end
             end
