@@ -2,7 +2,7 @@
     ZedHub UI - Grow a Garden: GAG MAIN
     Style: Trade World Glass (Purple Dahlia Transparent + Animated Rainbow Border)
     Side Pop-up Dropdown (Click Outside to Close) + Floating Serif "Z" Minimize Button
-    All GAG MAIN Features Preserved + FIXED Stock Checker & 3 Shop Auto Buy
+    All GAG MAIN Features Preserved + FIXED Stock Checker, Clean Scanner & 3 Shop Auto Buy
 ]]
 
 local Players = game:GetService("Players")
@@ -351,6 +351,7 @@ local function GetExactScrollingFrame(guiName)
     return fallback
 end
 
+-- CLEANED ScanShopItems (No Duplicate "Seed" Suffix & No Unwanted Labels)
 local function ScanShopItems(uiFrameName, fallbackItems, scanMode)
     local result, seen = {}, {}
     local targetStr = tostring(uiFrameName or "")
@@ -362,48 +363,49 @@ local function ScanShopItems(uiFrameName, fallbackItems, scanMode)
     local function addItem(name, objNameLower, parentNameLower)
         if type(name) ~= "string" then return end
         local clean = (StipFlavourText(name) or name):gsub("%s+", " "):gsub("^%s*(.-)%s*$", "%1")
-        if scanMode == "egg" and fallbackItems and table.find(fallbackItems, name) then
-            local key = CanonicalItemKey(clean)
-            if key ~= "" and not seen[key] then seen[key] = true table.insert(result, clean) end
+        local lower = clean:lower()
+
+        if lower == "seed" or lower == "seeds" or lower == "warning" or lower:find("seed shop", 1, true) then
             return
         end
+
+        if scanMode == "egg" and fallbackItems and table.find(fallbackItems, name) then
+            local key = StripSuffixKey(clean)
+            if key ~= "" and not seen[key] then
+                seen[key] = true
+                table.insert(result, clean)
+            end
+            return
+        end
+
         if IsBlockedShopLabel(clean, isAnubisScan, isSeedScan) then return end
         if scanMode and not MatchesShopCategory(clean, scanMode, objNameLower, parentNameLower) then return end
-        local key = CanonicalItemKey(clean)
-        if key ~= "" and not seen[key] then seen[key] = true table.insert(result, clean) end
+
+        local key = StripSuffixKey(clean)
+        if key ~= "" and not seen[key] then
+            seen[key] = true
+            table.insert(result, clean)
+        end
     end
 
     pcall(function()
-        local candidateGuis = {}
-        local exactGui = PlayerGui:FindFirstChild(targetStr)
-        if exactGui then table.insert(candidateGuis, exactGui) end
-        for _, gui in ipairs(PlayerGui:GetChildren()) do
-            if gui:IsA("ScreenGui") and not table.find(candidateGuis, gui) then
-                local gName = gui.Name:lower()
-                if gName:find(targetLower, 1, true) or (targetCompact ~= "" and gName:gsub("[%s_%-]+", ""):find(targetCompact, 1, true)) then
-                    table.insert(candidateGuis, gui)
-                end
-            end
-        end
-        for _, targetGui in ipairs(candidateGuis) do
-            for _, obj in ipairs(targetGui:GetDescendants()) do
-                if obj:IsA("GuiObject") and not obj:IsA("UIComponent") then
-                    local dName = obj.Name:lower()
-                    local pName = (obj.Parent and obj.Parent.Name:lower()) or ""
-                    local attrName = obj:GetAttribute("ItemName") or obj:GetAttribute("SeedName") or obj:GetAttribute("Item") or obj:GetAttribute("Name")
-                    if type(attrName) == "string" and attrName ~= "" then addItem(attrName, dName, pName) end
-                    if obj:IsA("TextLabel") and obj.Text ~= "" and obj.TextTransparency < 0.9 then
-                        if not dName:find("price", 1, true) and not dName:find("cost", 1, true) and not dName:find("stock", 1, true) then
-                            addItem(obj.Text, dName, pName)
-                        end
-                    end
-                    if obj.Parent and obj.Parent:IsA("ScrollingFrame") then addItem(obj.Name, dName, pName) end
+        local scroll = GetExactScrollingFrame(targetStr)
+        if scroll then
+            for _, child in ipairs(scroll:GetChildren()) do
+                if child:IsA("GuiObject") and not child:IsA("UIComponent") then
+                    local attrName = child:GetAttribute("ItemName") or child:GetAttribute("SeedName") or child:GetAttribute("Item")
+                    local itemName = (type(attrName) == "string" and attrName ~= "") and attrName or child.Name
+                    local dName = child.Name:lower()
+                    local pName = (child.Parent and child.Parent.Name:lower()) or ""
+                    addItem(itemName, dName, pName)
                 end
             end
         end
     end)
 
-    for _, itemName in ipairs(fallbackItems or {}) do addItem(itemName, "", "") end
+    for _, itemName in ipairs(fallbackItems or {}) do
+        addItem(itemName, "", "")
+    end
     return result
 end
 
@@ -1415,7 +1417,7 @@ AddToggle(AfkSec, "Anti AFK Protection", false, function(active)
 end)
 
 SelectInfo()
-AppendConsoleLog("ZedHub GAG MAIN (Trade World Style - Shop Fixed) initialized.")
+AppendConsoleLog("ZedHub GAG MAIN (Trade World Style - Clean Scanner & Shop Fixed) initialized.")
 
 -- =========================================================================
 -- BACKEND LOOPS (100% GAG MAIN LOGIC PRESERVED)
